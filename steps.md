@@ -464,3 +464,174 @@ CMake = a robot that writes compiler commands so you don't have to.
 build/ = the robot's workspace + the finished program (disposable).
 cmake -B build = read the recipe (rarely). cmake --build build = cook (every edit).
 Does this framing make it click? If any single arrow in that flow is still fuzzy — say, "why can't I just run main.cpp directly like a Python script?" (a genuinely good question with a real answer) — point at it and I'll zoom in. Otherwise, once this feels solid, the next step is writing the RK4 integrator on top of your Vec3, and you'll see #include "vec3.hpp" do its job for real.
+
+The physics, in one breath
+A projectile's state is its position and velocity. The rules of motion say:
+
+rate of change of position = velocity
+rate of change of velocity = gravity (pointing down)
+That's a pair of coupled ODEs. RK4 is just a very accurate way to step them forward in time.
+
+Step 1 — add a State to your toolbox
+Notice this reuses your Vec3 operators. Put this in a new file src/state.hpp:
+
+
+#pragma once
+
+#include "vec3.hpp"
+
+struct State {
+    Vec3 pos;
+    Vec3 vel;
+};
+
+// State needs its own + and * so the RK4 formula below reads like math.
+// These just delegate to the Vec3 operators you already wrote.
+inline State operator+(const State& a, const State& b) {
+    return {a.pos + b.pos, a.vel + b.vel};
+}
+
+inline State operator*(double s, const State& a) {
+    return {s * a.pos, s * a.vel};
+}
+See what just happened — because Vec3 already knows how to add and scale itself, State gets those powers almost for free. That's the whole reason we built Vec3 first.
+
+Step 2 — the integrator, src/main.cpp
+Replace main.cpp entirely with this:
+
+
+#include <iostream>
+#include <fstream>
+#include "vec3.hpp"
+#include "state.hpp"
+
+// The physics: given a state, what are its rates of change?
+State derivative(const State& s) {
+    Vec3 gravity{0.0, 0.0, -9.81};   // m/s^2, pointing down (−z)
+    return { s.vel,      // d(pos)/dt = velocity
+             gravity };  // d(vel)/dt = gravity
+}
+
+// One RK4 step: sample the slope 4 times across dt and average them.
+State rk4_step(const State& s, double dt) {
+    State k1 = derivative(s);
+    State k2 = derivative(s + (dt / 2.0) * k1);
+    State k3 = derivative(s + (dt / 2.0) * k2);
+    State k4 = derivative(s + dt * k3);
+    return s + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
+}
+
+int main() {
+    // Launch: 100 m/s at 45°, in the x–z plane.
+    double speed = 100.0;
+    double angle = 45.0 * M_PI / 180.0;   // degrees -> radians
+    State s;
+    s.pos = {0.0, 0.0, 0.0};
+    s.vel = {speed * std::cos(angle), 0.0, speed * std::sin(angle)};
+
+    double dt = 0.01;   // time step, seconds
+    double t  = 0.0;
+
+    std::ofstream out("traj.csv");
+    out << "t,x,y,z\n";                 // header row
+
+    // Integrate until the projectile falls back to the ground (z < 0).
+    while (s.pos.z >= 0.0) {
+        out << t << "," << s.pos.x << "," << s.pos.y << "," << s.pos.z << "\n";
+        s = rk4_step(s, dt);
+        t += dt;
+    }
+
+    std::cout << "Done. Wrote traj.csv, flight time approx " << t << " s\n";
+    return 0;
+}
+The key ideas:
+
+derivative() is the physics; rk4_step() is the math. They're separate on purpose. Later, to simulate a missile instead of a rock, you'll swap out derivative() and leave RK4 untouched. That separation is the single most important design choice in the whole project.
+Why RK4 and not just Euler? Simple Euler (s = s + dt * derivative(s)) uses the slope only at the start of the step, so it drifts. RK4 samples the slope four times — start (k1), twice in the middle (k2, k3), and end (k4) — then takes a weighted average. That averaging cancels error down to 4th order, meaning halving dt cuts error ~16×. It's the workhorse integrator in aerospace for exactly this reason.
+std::ofstream out("traj.csv") opens a file for writing; out << ... writes to it just like std::cout writes to the screen. Same <<, different destination. The file auto-closes when out goes out of scope at the end of main (that's RAII — a C++ idea we'll name properly later).
+#include "state.hpp" — your toolbox metaphor in action; and because both headers have #pragma once, the fact that state.hpp also includes vec3.hpp causes no double-definition trouble.
+Step 3 — build and run
+CMakeLists.txt doesn't change (still just src/main.cpp — the .hpp files ride along via #include), so only the build step:
+
+
+cmake --build build && ./build/sim
+You should see a flight time around 14.4 s, and a new traj.csv in the folder. Peek at it: head traj.csv.
+
+Step 4 — plot it (your home turf)
+Put this in scripts/plot.py:
+
+
+import pandas as pd
+import matplotlib.pyplot as plt
+
+df = pd.read_csv("traj.csv")
+plt.plot(df["x"], df["z"])
+plt.xlabel("x (m)")
+plt.ylabel("z (m)")
+plt.title("Projectile trajectory (RK4)")
+plt.grid(True)
+plt.axis("equal")
+plt.savefig("traj.png", dpi=120)
+print("saved traj.png")
+Run it from the project root (where traj.csv lives):
+
+
+python3 scripts/plot.py
+You'll get a clean parabola. Sanity check with physics you know: 100 m/s at 45° should give range = v²·sin(2θ)/g = 100²·sin(90°)/9.81 ≈ 1019 m, and flight time 2·v·sin(45°)/g ≈ 14.4 s. If your plot's x hits ~1019 and the run printed ~14.4 s, your integrator is correct. Always validate a simulator against a closed-form answer before trusting it — that habit is the whole ethos of this project.
+
+Your turn — one modification
+Once the parabola works, make it yours: change gravity so it points a bit sideways (e.g. Vec3 gravity{2.0, 0.0, -9.81} — like a steady wind), rebuild, replot, and predict before you look whether the range grows or shrinks. This proves to you that you understand where the physics lives and that editing it is a one-line change — which is exactly the muscle M1 needs when we turn this rock into a maneuvering target.
+
+Run through steps 1–4, paste the printed flight time (and the plot if you want), and tell me your prediction for the sideways-gravity experiment. Then we close out M0 with a git commit and move to M1.
+
+The idea in one line
+A template is a recipe the compiler stamps out for each type you use it with. You write rk4_step with a placeholder type called State; when you call it with your real State, the compiler generates a version specialized for that type. Call it later with an EngagementState, and it silently stamps out a second version. One source, many concrete functions — zero copy-paste.
+
+Step 1 — put the generic integrator in its own header
+Make src/integrator.hpp:
+
+
+#pragma once
+
+// Generic RK4 stepper.
+//   State     — any type with operator+ and scalar operator* (your State qualifies)
+//   DerivFunc — anything callable as derivative(state) that returns a State
+template <typename State, typename DerivFunc>
+State rk4_step(const State& s, double dt, DerivFunc derivative) {
+    State k1 = derivative(s);
+    State k2 = derivative(s + (dt / 2.0) * k1);
+    State k3 = derivative(s + (dt / 2.0) * k2);
+    State k4 = derivative(s + dt * k3);
+    return s + (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
+}
+Two new things, both worth understanding:
+
+template <typename State, typename DerivFunc> — this line declares two placeholder types. State is no longer your State struct; it's a stand-in that becomes whatever you pass in. DerivFunc is the type of the physics function — because in C++ even functions have types, and we want to pass the physics in as an argument rather than hard-code it.
+DerivFunc derivative as a parameter — RK4 no longer knows or cares which physics it's stepping. You hand it the derivative function at the call site. That's the decoupling that lets one integrator serve the projectile, the target, and the interceptor.
+Why does this live in a header (.hpp), not a .cpp? Real C++ rule you need to know: a template isn't compiled until someone uses it with a concrete type — the compiler needs to see the full template source at every call site to stamp out the specialized version. So template code goes in headers, where #include copy-pastes it wherever it's needed. This is the reason C++ libraries are so header-heavy.
+
+Step 2 — update main.cpp to use it
+Delete the rk4_step function from main.cpp (it now lives in the header), add the include, and pass derivative at the call site. The two changes:
+
+
+#include "integrator.hpp"     // add near your other includes
+
+        s = rk4_step(s, dt, derivative);    // was: rk4_step(s, dt)
+Everything else in main.cpp stays. Notice you did not have to write rk4_step<State>(...) with the type spelled out — the compiler infers State and DerivFunc from the arguments you passed. That inference is why templates feel almost invisible when they work.
+
+Step 3 — build and confirm nothing changed
+
+cmake --build build && ./build/sim && python scripts/plot.py
+This is a refactor — you restructured the code without changing behavior, so you should get the exact same trajectory as before. That's the point: same physics, better-organized code. If the range and flight time match your last run, the template works.
+
+If the compiler throws a wall of errors mentioning your template: that's the classic template downside — errors are verbose because they're reported against the stamped-out version. Paste the first one and we'll decode it.
+
+Why this matters (the payoff you'll feel next)
+Once RK4 is generic, adding the interceptor is almost free: you'll define a new EngagementState (target position/velocity + interceptor position/velocity), write a new derivative for it, and call the same rk4_step — no integrator changes at all. That's the moment templates stop being a vocabulary word and start saving you real work.
+
+Run the three steps, confirm the trajectory is unchanged, and commit it:
+
+
+git add -A && git commit -m "M1: generic templated RK4 integrator"
+Then tell me it's building clean, and we'll add the second target model — a weaving target (one that dodges sideways with sinusoidal acceleration), which is the thing that'll later make your guidance laws sweat.

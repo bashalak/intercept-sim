@@ -1,0 +1,375 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+
+\title{\textbf{Proportional Navigation \\ Theory and Derivations}}
+\author{intercept-sim project}
+\date{}
+
+% handy shortcuts
+\newcommand{\rvec}{\vec{r}}
+\newcommand{\vvec}{\vec{v}}
+\newcommand{\uhat}{\hat{u}}
+
+\begin{document}
+\maketitle
+
+\noindent\textit{A from-scratch guide. Assumes you know calculus (derivatives,
+the chain rule) and basic vectors (dot and cross products), but nothing about
+guidance. Every equation is derived, not just stated.}
+
+\tableofcontents
+
+%======================================================================
+\section{What we are trying to do}
+
+Two objects fly through space: a \textbf{target} (T) we want to hit, and an
+\textbf{interceptor / missile} (M) we control. We can make the interceptor
+accelerate sideways (steer). The question this whole document answers is:
+
+\begin{quote}
+\textit{Given only what the interceptor can sense about the target right now,
+in which direction should it steer so that the two bodies collide?}
+\end{quote}
+
+The answer is a remarkably simple rule called \textbf{Proportional Navigation
+(PN)}:
+\begin{equation}
+\boxed{\; a_c = N\, V_c\, \dot{\lambda} \;}
+\end{equation}
+``Command a sideways acceleration proportional to how fast the line of sight is
+rotating.'' By the end of this report you will understand what every symbol
+means, where the equation comes from, and why it works.
+
+%======================================================================
+\section{Notation and reference frame}
+
+We work in an \textbf{inertial frame}: a set of fixed, non-accelerating axes
+$(x,y,z)$ against which we measure everything. Think of it as a fixed grid
+painted on space.
+
+\begin{center}
+\begin{tabular}{l l l}
+\hline
+Symbol & Meaning & Units \\
+\hline
+$\vec{r}_T,\ \vec{r}_M$ & position of target, interceptor & m \\
+$\vec{v}_T,\ \vec{v}_M$ & velocity of target, interceptor & m/s \\
+$\rvec = \vec{r}_T - \vec{r}_M$ & relative position (LOS vector, M$\to$T) & m \\
+$\vvec = \vec{v}_T - \vec{v}_M$ & relative velocity & m/s \\
+$R = \lvert \rvec \rvert$ & range (distance between them) & m \\
+$\lambda$ & line-of-sight (LOS) angle & rad \\
+$\dot{\lambda}$ & LOS rotation rate & rad/s \\
+$V_c$ & closing velocity (rate range shrinks) & m/s \\
+$N$ & navigation constant (a chosen gain, $\sim$3--5) & -- \\
+$\vec{a}_c$ & commanded acceleration on the interceptor & m/s$^2$ \\
+\hline
+\end{tabular}
+\end{center}
+
+A dot over a symbol means ``time derivative'': $\dot{R} = dR/dt$.
+
+The single most important object is the \textbf{line-of-sight vector}
+$\rvec = \vec{r}_T - \vec{r}_M$. It is the arrow pointing \emph{from the
+interceptor to the target}. Its length is the range; its direction is the
+bearing to the target. Everything in PN is about how this one arrow behaves.
+
+%======================================================================
+\section{The engagement geometry (planar case)}
+
+We start in \textbf{2D} because the geometry is easy to picture and every idea
+generalizes cleanly to 3D. Place the interceptor and target in the $x$--$y$
+plane and draw the LOS vector $\rvec$ from M to T. Describe it by its length
+$R$ (the range) and the angle $\lambda$ it makes with the fixed $x$-axis. By
+basic trigonometry:
+\begin{equation}
+\rvec = \big(R\cos\lambda,\ R\sin\lambda\big).
+\label{eq:polar}
+\end{equation}
+This is just polar coordinates for the sightline: a length $R$ and a direction
+$\lambda$.
+
+\medskip
+\noindent\textbf{Two ways the sightline can change:}
+\begin{enumerate}
+\item $R$ changes $\to$ the target moves closer or farther (arrow shortens/lengthens).
+\item $\lambda$ changes $\to$ the sightline \emph{rotates} (arrow swings like a clock hand).
+\end{enumerate}
+These motions are independent and play completely different roles. Closing
+($\dot R$) is unavoidable and good. Rotation ($\dot\lambda$) is the enemy --- it
+is what causes a miss.
+
+%======================================================================
+\section{Kinematics: differentiating the geometry}
+
+The relative velocity is the time-derivative of the relative position,
+$\vvec = \dot{\rvec}$. Differentiate each component of \eqref{eq:polar} using
+the product rule and chain rule (recall
+$\frac{d}{dt}\cos\lambda = -\dot\lambda\sin\lambda$, because $\lambda$ depends on
+time):
+\begin{align}
+\dot{r}_x &= \dot{R}\cos\lambda - R\,\dot{\lambda}\sin\lambda, \label{eq:rxdot}\\
+\dot{r}_y &= \dot{R}\sin\lambda + R\,\dot{\lambda}\cos\lambda. \label{eq:rydot}
+\end{align}
+
+This has a beautiful interpretation. Group the terms:
+\begin{itemize}
+\item The $\dot{R}$ terms $(\dot R\cos\lambda,\ \dot R\sin\lambda)$ point
+\textbf{along} the LOS (same direction as $\rvec$). This is the
+\textbf{closing motion}.
+\item The $R\dot\lambda$ terms $(-R\dot\lambda\sin\lambda,\ R\dot\lambda\cos\lambda)$
+point \textbf{perpendicular} to the LOS. This is the \textbf{rotation motion}.
+\end{itemize}
+
+So the relative velocity splits into two perpendicular pieces:
+\begin{equation}
+\vvec = \underbrace{\dot{R}\,\uhat}_{\text{along LOS (closing)}}
+      + \underbrace{R\dot{\lambda}\,\uhat_\perp}_{\text{across LOS (rotation)}},
+\label{eq:decomp}
+\end{equation}
+where $\uhat = \rvec / R$ is the unit vector along the LOS and $\uhat_\perp$ is
+the unit vector $90^\circ$ from it. \textbf{This decomposition is the heart of
+everything}: how the target moves in your view = (how fast it approaches) + (how
+fast it drifts sideways).
+
+\subsection{Range rate and closing velocity}
+
+Start from $R^2 = \rvec \cdot \rvec$ and differentiate both sides (product rule
+on the dot product):
+\begin{equation}
+2R\dot{R} = 2\,\rvec \cdot \dot{\rvec} = 2\,\rvec \cdot \vvec
+\quad\Longrightarrow\quad
+\dot{R} = \frac{\rvec \cdot \vvec}{R}.
+\label{eq:Rdot}
+\end{equation}
+The \textbf{closing velocity} is the rate at which range \emph{decreases}, i.e.
+the negative of the range rate:
+\begin{equation}
+\boxed{\; V_c = -\dot{R} = -\frac{\rvec \cdot \vvec}{R} \;}
+\label{eq:Vc}
+\end{equation}
+$V_c > 0$ means the gap is shrinking (a live engagement); $V_c < 0$ means they
+are separating (you have flown past --- the miss is locked in).
+
+\subsection{The LOS rotation rate $\dot\lambda$ --- the key signal}
+
+From \eqref{eq:decomp}, the sideways part of the relative velocity has magnitude
+$R\dot\lambda$, so
+\begin{equation}
+\dot{\lambda} = \frac{(\text{relative velocity}\ \perp\ \text{LOS})}{R}.
+\end{equation}
+In 2D the cross product extracts exactly the perpendicular component. Compute
+the scalar (out-of-plane) cross product using
+\eqref{eq:polar},\eqref{eq:rxdot},\eqref{eq:rydot}:
+\begin{align}
+\rvec \times \vvec &= r_x \dot r_y - r_y \dot r_x \nonumber\\
+&= R\cos\lambda\,(\dot R\sin\lambda + R\dot\lambda\cos\lambda)
+ - R\sin\lambda\,(\dot R\cos\lambda - R\dot\lambda\sin\lambda) \nonumber\\
+&= R^2\dot\lambda(\cos^2\lambda + \sin^2\lambda) = R^2\,\dot{\lambda}.
+\end{align}
+(The $\dot R$ terms cancel; the $R\dot\lambda$ terms combine via
+$\cos^2+\sin^2=1$.) Hence the clean, frame-independent result
+\begin{equation}
+\boxed{\; \dot{\lambda} = \frac{\rvec \times \vvec}{R^2}
+       = \frac{\rvec \times \vvec}{\rvec \cdot \rvec} \;}
+\label{eq:lamdot}
+\end{equation}
+In 3D this becomes a \textbf{vector} $\vec\Omega$ (the LOS angular-velocity
+vector), whose length is $\dot\lambda$ and whose direction is the axis the
+sightline rotates about:
+\begin{equation}
+\boxed{\; \vec{\Omega} = \frac{\rvec \times \vvec}{\rvec \cdot \rvec} \;}
+\label{eq:Omega}
+\end{equation}
+
+\textbf{Why the cross product?} $\rvec \times \vvec$ automatically discards any
+part of $\vvec$ parallel to $\rvec$ (the closing part contributes nothing to a
+cross product with $\rvec$) and keeps only the perpendicular part --- precisely
+the rotation. Dividing by $R^2$ converts ``length $\times$ sideways-speed'' into
+an angular rate.
+
+%======================================================================
+\section{The collision condition}
+
+Suppose neither body accelerates --- both fly straight at constant velocity, so
+$\vvec$ is constant. Claim:
+\begin{quote}
+\textit{The two bodies collide if and only if the LOS does not rotate
+($\dot\lambda = 0$) while the range is closing ($V_c > 0$).}
+\end{quote}
+
+\noindent\textbf{Why.} If $\dot\lambda = 0$, then by \eqref{eq:decomp} the
+entire relative velocity is along the LOS: the target moves straight down the
+sightline, the arrow shrinking to zero length --- a direct hit. If
+$\dot\lambda \neq 0$, there is a permanent sideways component $R\dot\lambda$; the
+target keeps sliding across the view and slips past at some nonzero distance ---
+a miss.
+
+This is the ``constant bearing, decreasing range'' collision rule sailors use.
+The profound part: it needs \emph{no} knowledge of the target's speed or
+heading, and \emph{no} time-to-impact --- only the rotation of the sightline.
+That is why PN steers on $\dot\lambda$ and nothing else. The miss distance is,
+to first approximation, proportional to the leftover LOS rate near the end of
+the engagement, so driving $\dot\lambda \to 0$ drives the miss to zero.
+
+%======================================================================
+\section{The Proportional Navigation law}
+
+The interceptor cannot instantly zero $\dot\lambda$, but it can accelerate
+sideways to bend its own velocity, which changes $\dot\lambda$ over time. PN
+chooses that acceleration \textbf{proportional to the current LOS rate}:
+\begin{equation}
+\boxed{\; a_c = N\,V_c\,\dot{\lambda} \;}
+\label{eq:PN}
+\end{equation}
+directed \textbf{perpendicular to the LOS}, in the sense that reduces
+$\dot\lambda$. Justifying each factor:
+\begin{itemize}
+\item \textbf{Proportional to $\dot\lambda$:} the LOS rate \emph{is} the error
+signal. No rotation $\to$ no command; fast rotation $\to$ hard correction. It is
+a feedback controller with set-point $\dot\lambda = 0$.
+\item \textbf{Proportional to $V_c$:} faster closing means less time remaining,
+so the same drift must be corrected more aggressively. Scaling by $V_c$ makes
+the law behave consistently across fast and slow engagements.
+\item \textbf{The constant $N$:} the overall gain, typically \textbf{3--5}. Too
+small $\to$ corrects too weakly to null $\dot\lambda$ before impact (miss); large
+enough $\to$ nulls the rotation with time to spare.
+\end{itemize}
+
+\subsection{Vector form (what the code uses)}
+
+In 3D we need \eqref{eq:PN} as a vector: magnitude $N V_c \dot\lambda$,
+perpendicular to the LOS, toward cancelling the drift:
+\begin{equation}
+\boxed{\; \vec{a}_c = N\,V_c\,\big(\vec{\Omega} \times \uhat\big) \;},
+\qquad \uhat = \frac{\rvec}{R}.
+\label{eq:PNvec}
+\end{equation}
+
+\noindent\textbf{Magnitude check:} $\vec\Omega \perp \uhat$ (since
+$\vec\Omega \propto \rvec\times\vvec$ is perpendicular to $\rvec$), so
+$\lvert \vec\Omega \times \uhat \rvert
+= \lvert\vec\Omega\rvert\,\lvert\uhat\rvert = \dot\lambda$.
+Hence $\lvert\vec a_c\rvert = N V_c \dot\lambda$, matching \eqref{eq:PN}.
+
+\noindent\textbf{Direction check:} $\vec\Omega \times \uhat$ is perpendicular to
+the LOS and lies in the rotation plane, pointing the way the sightline tip
+drifts --- exactly the direction to accelerate so your velocity chases and
+cancels the drift.
+
+\subsection{The feedback loop in words}
+\begin{enumerate}
+\item Sense the sightline: compute $\rvec,\vvec$ from the two states.
+\item Measure its rotation: $\vec\Omega = (\rvec\times\vvec)/(\rvec\cdot\rvec)$.
+\item Measure closing speed: $V_c = -(\rvec\cdot\vvec)/R$.
+\item Command $\vec a_c = N V_c(\vec\Omega\times\uhat)$.
+\item Velocity bends; target stops drifting in view; $\dot\lambda\to 0$;
+command fades; collision.
+\end{enumerate}
+
+%======================================================================
+\section{Worked micro-example (numbers from the simulator)}
+
+Target at $\vec r_T = (5000,0)$ moving up at $\vec v_T=(0,300)$ m/s; relative
+velocity $\vvec = (-1000,300)$ m/s. Then:
+\begin{align*}
+\rvec &= (5000,0), \qquad R = 5000\ \text{m},\\
+\rvec\times\vvec &= r_x v_y - r_y v_x = 5000\cdot 300 - 0 = 1.5\times10^6,\\
+\dot\lambda &= 1.5\times10^6 / 5000^2 = 0.06\ \text{rad/s},\\
+V_c &= -(\rvec\cdot\vvec)/R = -\big(5000\cdot(-1000)\big)/5000 = 1000\ \text{m/s},\\
+a_c &= N V_c \dot\lambda = 4\cdot 1000\cdot 0.06 = 240\ \text{m/s}^2\ (\approx 24g),\ \text{directed } +y.
+\end{align*}
+The interceptor was aimed straight at the target's \emph{starting} point, yet PN
+instantly commands ``steer up,'' having deduced the lead purely from the
+sightline drift --- with no model of the target's motion.
+
+%======================================================================
+\section{Why $N \approx 3$ (optional, deeper)}
+
+Use the idea of \textbf{zero-effort miss} (ZEM) --- the miss that would occur if
+the interceptor stopped maneuvering from now on. In the linearized problem with
+lateral offset $y$ and time-to-go $t_{go}$,
+\begin{equation}
+\text{ZEM} = y + \dot{y}\,t_{go},
+\end{equation}
+and the LOS rate relates to it by
+\begin{equation}
+\dot\lambda \approx \frac{\text{ZEM}}{V_c\, t_{go}^2}.
+\end{equation}
+Substituting into the PN law \eqref{eq:PN},
+\begin{equation}
+a_c = N V_c \dot\lambda = \frac{N}{t_{go}^2}\,\text{ZEM}.
+\end{equation}
+So PN is really ``accelerate proportionally to the zero-effort miss, weighted by
+$1/t_{go}^2$.'' Solving the optimal-control problem --- drive the miss to zero
+while minimizing total effort $\int a_c^2\,dt$ --- yields \emph{exactly} the PN
+form with
+\begin{equation}
+\boxed{\; N = 3 \;}
+\end{equation}
+as the effort-optimal gain. In practice engineers use $N = 3\text{--}5$:
+slightly higher gives faster nulling and robustness to lag and noise, at the
+cost of larger acceleration demands. Below $3$ the interceptor is too sluggish
+and leaves residual $\dot\lambda$ at impact --- a miss. You will reproduce this
+threshold numerically by sweeping $N$.
+
+%======================================================================
+\section{Augmented Proportional Navigation (preview)}
+
+Against a \textbf{maneuvering} target (one that accelerates, e.g.\ a weaving
+target) there is a persistent $\dot\lambda$ that plain PN is always a step
+behind. \textbf{Augmented PN} feeds the target acceleration $\vec a_T$ forward:
+\begin{equation}
+\boxed{\; \vec a_c = N V_c (\vec\Omega \times \uhat) + \tfrac{N}{2}\,\vec a_{T\perp} \;}
+\end{equation}
+where $\vec a_{T\perp}$ is the component of target acceleration perpendicular to
+the LOS. The $\tfrac{N}{2}$ again falls out of the optimal-control derivation.
+The first term is identical to plain PN --- APN is PN \emph{plus} a feed-forward
+correction for target maneuver.
+
+%======================================================================
+\section{Equation $\to$ code map}
+
+\begin{center}
+\begin{tabular}{l l l}
+\hline
+Theory & Equation & Code (\texttt{derivative()}) \\
+\hline
+LOS vector & $\rvec = \vec r_T - \vec r_M$ & \texttt{Vec3 r = s.tgt\_pos - s.int\_pos;} \\
+Relative velocity & $\vvec = \vec v_T - \vec v_M$ & \texttt{Vec3 v = s.tgt\_vel - s.int\_vel;} \\
+Range & $R = \lvert\rvec\rvert$ & \texttt{double range = r.norm();} \\
+LOS direction & $\uhat = \rvec/R$ & \texttt{Vec3 u = r / range;} \\
+LOS rate vector & $\vec\Omega = (\rvec\times\vvec)/(\rvec\cdot\rvec)$ & \texttt{Vec3 Omega = cross(r,v)/dot(r,r);} \\
+Closing velocity & $V_c = -(\rvec\cdot\vvec)/R$ & \texttt{double Vc = -dot(r,v)/range;} \\
+PN command & $\vec a_c = N V_c(\vec\Omega\times\uhat)$ & \texttt{Vec3 int\_acc = N*Vc*cross(Omega,u);} \\
+\hline
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Summary sheet}
+
+\begin{align}
+\rvec &= \vec r_T - \vec r_M, \qquad \vvec = \vec v_T - \vec v_M, \qquad R = \lvert\rvec\rvert \\
+V_c &= -\frac{\rvec \cdot \vvec}{R} \qquad\text{(closing velocity)} \\
+\vec\Omega &= \frac{\rvec \times \vvec}{\rvec \cdot \rvec} \qquad (\lvert\vec\Omega\rvert = \dot\lambda) \\
+\vec a_c &= N\,V_c\,(\vec\Omega \times \uhat), \qquad \uhat = \frac{\rvec}{R}, \qquad N \approx 3\text{--}5
+\end{align}
+
+\noindent\textbf{One-sentence summary:} measure how fast the sightline to the
+target rotates, and steer with an acceleration proportional to that rotation
+(scaled by closing speed) in the direction that cancels it --- because a
+non-rotating sightline is, geometrically, a guaranteed collision.
+
+\subsection*{Further reading}
+\begin{itemize}
+\item Zarchan, \textit{Tactical and Strategic Missile Guidance} --- chapters 2--6.
+\item Palumbo et al., ``Basic Principles of Homing Guidance,'' \textit{Johns Hopkins APL Technical Digest} (free PDF).
+\item Ben Dickinson, ``Missile Guidance'' YouTube series.
+\end{itemize}
+
+\end{document}
