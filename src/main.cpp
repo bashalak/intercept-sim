@@ -31,14 +31,49 @@ Vec3 targetAccel(double t) {
     return {A_t * std::sin(w_t * t), 0.0, 0.0};
 }
 
+// ---- M4: target state estimator (alpha-beta tracker) ----
+bool   use_filter = false;  // false = cheat with true target velocity; true = estimate it
+double alpha = 0.1;         // position correction gain (0..1)
+double beta  = 0.005;       // velocity correction gain
+
+// Alpha-beta tracker: estimates the target's position & velocity from the
+// stream of noisy position measurements, assuming a constant-velocity model.
+struct Tracker { Vec3 pos, vel; bool started = false; };
+Tracker trk;
+
+void trackerUpdate(const Vec3& meas, double dt) {
+    if (!trk.started) {                        // first measurement: seed position
+        trk.pos = meas; trk.vel = {0, 0, 0};
+        trk.started = true;
+        return;
+    }
+    Vec3 pos_pred = trk.pos + dt * trk.vel;    // PREDICT: where should it be now?
+    Vec3 resid    = meas - pos_pred;           // residual: how wrong was the guess?
+    trk.pos = pos_pred + alpha * resid;        // CORRECT position toward measurement
+    trk.vel = trk.vel  + (beta / dt) * resid;  // CORRECT velocity from the residual
+}
+
 // -------- GUIDANCE (discrete, sensor-based) --------
 // Runs once per guidance update. Takes a NOISY measurement of the target,
 // computes the PN/APN command, applies the g-limit, and returns it.
-Vec3 guidance(const Engagement& s) {
-    // Seeker measures the relative position with additive Gaussian noise.
+Vec3 guidance(const Engagement& s, double dt) {
+    // Seeker measures the TARGET's position with additive Gaussian noise.
     Vec3 noise{sigma * gauss(rng), sigma * gauss(rng), 0.0};
-    Vec3 r = (s.tgt_pos - s.int_pos) + noise;   // MEASURED line of sight
-    Vec3 v = s.tgt_vel - s.int_vel;             // rate reference (estimated properly in M4)
+    Vec3 tgt_meas = s.tgt_pos + noise;
+
+    Vec3 tgt_p, tgt_v;
+    if (use_filter) {
+        trackerUpdate(tgt_meas, dt);   // ESTIMATE target state from noisy measurement
+        tgt_p = trk.pos;
+        tgt_v = trk.vel;               // estimated velocity -- no longer cheating
+    } else {
+        tgt_p = tgt_meas;              // noisy position...
+        tgt_v = s.tgt_vel;             // ...but TRUE velocity (the cheat)
+    }
+
+    // Interceptor knows its OWN state exactly; form the relative quantities.
+    Vec3 r = tgt_p - s.int_pos;
+    Vec3 v = tgt_v - s.int_vel;
     double range = r.norm();
 
     Vec3 u     = r / range;
@@ -74,10 +109,14 @@ int main(int argc, char** argv) {
     if (argc > 2) a_max   = std::atof(argv[2]);
     if (argc > 3) tau     = std::atof(argv[3]);
     if (argc > 4) use_apn = (std::atoi(argv[4]) != 0);
-    if (argc > 5) sigma   = std::atof(argv[5]);
+    if (argc > 5) sigma      = std::atof(argv[5]);
+    if (argc > 6) use_filter = (std::atoi(argv[6]) != 0);
     std::cout << (use_apn ? "APN " : "PN  ")
+              << (use_filter ? "[filter] " : "[cheat]  ")
               << "N = " << N << "  a_max = " << a_max << " m/s^2  "
               << "tau = " << tau << " s  sigma = " << sigma << " m  ";
+
+    trk.started = false;   // reset the estimator for this run
 
     Engagement s;
     // Planar engagement in the x-y plane (z stays 0 throughout).
@@ -89,7 +128,10 @@ int main(int argc, char** argv) {
     Vec3 los0 = s.tgt_pos - s.int_pos;
     s.int_vel = int_speed * (los0 / los0.norm());
 
-    double dt = 0.001, t = 0.0;
+    double dt   = 0.001, t = 0.0;     // physics integration step (1000 Hz)
+    int    sub  = 10;                 // physics steps per guidance update
+    double dt_g = sub * dt;           // seeker/guidance period = 0.01 s (100 Hz)
+    long   step = 0;
     double miss = 1e9;
 
     std::ofstream out("engage.csv");
@@ -108,9 +150,10 @@ int main(int argc, char** argv) {
         prev_range = range;
         miss = std::min(miss, range);
 
-        g_cmd = guidance(s);              // discrete guidance update (noisy), then HOLD
-        s = rk4_step(s, dt, derivative);  // plant integrates with the held command
-        t += dt;
+        if (step % sub == 0)                 // seeker/guidance fires at 100 Hz...
+            g_cmd = guidance(s, dt_g);       // ...compute command from a noisy look, then HOLD
+        s = rk4_step(s, dt, derivative);     // plant integrates at 1000 Hz with the held command
+        t += dt; step++;
     }
 
     std::cout << "Miss distance: " << miss << " m\n";
