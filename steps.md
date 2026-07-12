@@ -1,3 +1,15 @@
+Progress map
+Milestone	Status	What's done / left
+M0 — Toolchain & skeleton	✅ Done	CMake build, hand-written Vec3, templated RK4, CSV → matplotlib
+M1 — 3DOF kinematics	✅ Done	Generic RK4, ballistic+drag+atmosphere, weaving target, two-body Engagement
+M2 — Guidance laws	✅ Done	Proportional Navigation, Augmented PN, miss-distance calc, N-sweep study
+M3 — Realism	🟡 ~60%	✅ autopilot lag, ✅ g-limit/saturation — ❌ seeker field-of-view/gimbal limits, ❌ measurement noise
+M4 — Kalman filter	⬜ Not started	Estimate target state from noisy measurements (the "stop cheating" milestone)
+M5 — Monte Carlo	⬜ Not started	1000-run hit-probability envelope, threading
+M6 — IR seeker image generator	⬜ Not started	The big differentiator — camera model, PSF, sensor noise, centroid-in-the-loop
+M7 — Stretch	⬜ Not started	OpenGL viz, unit tests, CI
+You're a bit ahead in some ways
+
 Step 1: CMakeLists.txt
 Create this file at ~/intercept-sim/CMakeLists.txt (e.g. nano CMakeLists.txt):
 

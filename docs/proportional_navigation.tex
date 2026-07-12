@@ -329,7 +329,197 @@ behind. \textbf{Augmented PN} feeds the target acceleration $\vec a_T$ forward:
 where $\vec a_{T\perp}$ is the component of target acceleration perpendicular to
 the LOS. The $\tfrac{N}{2}$ again falls out of the optimal-control derivation.
 The first term is identical to plain PN --- APN is PN \emph{plus} a feed-forward
-correction for target maneuver.
+correction for target maneuver. \textbf{Caveat (derived in \S\ref{sec:realistic}):}
+this benefit assumes the command is executed promptly. With significant autopilot
+lag the feed-forward arrives out of phase and can \emph{hurt}.
+
+%======================================================================
+\section{Realistic effects: maneuver, saturation, and lag}
+\label{sec:realistic}
+
+The derivations above assume a \textbf{perfect interceptor}: it instantly and
+exactly achieves any commanded acceleration, with no limit. Real interceptors
+violate both assumptions, and a maneuvering target violates the
+straight-line-target assumption of \S5. This section models the three effects
+and shows how each degrades the miss distance. These are the ingredients that
+make interception genuinely hard.
+
+\subsection{Target maneuver (the weave)}
+
+A non-cooperative target accelerates to evade. The simplest model is a
+sinusoidal lateral acceleration (a ``weave''), perpendicular to the target's
+velocity:
+\begin{equation}
+\vec a_T(t) = A_t \sin(\omega_t\, t)\,\hat{e}_\perp,
+\end{equation}
+with amplitude $A_t$ (m/s$^2$) and angular frequency $\omega_t$ (rad/s).
+Integrating twice, the lateral \emph{displacement} the weave produces has
+amplitude
+\begin{equation}
+\Delta y_{\max} = \frac{A_t}{\omega_t^{2}},
+\end{equation}
+so a fast, low-amplitude jink moves the target only a little, while a slow,
+high-amplitude one moves it a lot. The weave period $T = 2\pi/\omega_t$ sets the
+timescale the interceptor must keep up with.
+
+\subsection{Acceleration limit (saturation)}
+
+An airframe can only pull a finite lateral acceleration $a_{\max}$ (its
+``$g$-limit''). When the guidance command exceeds it, the command
+\textbf{saturates}: the direction is preserved but the magnitude is clipped,
+\begin{equation}
+\vec a_{\text{applied}} =
+\begin{cases}
+\vec a_c & \lvert \vec a_c \rvert \le a_{\max},\\[4pt]
+a_{\max}\,\dfrac{\vec a_c}{\lvert \vec a_c \rvert} & \lvert \vec a_c \rvert > a_{\max}.
+\end{cases}
+\end{equation}
+Against a maneuvering target this produces a hard requirement: the interceptor
+must be able to out-accelerate the target's maneuver by a margin, because it
+needs not only to match $\vec a_T$ but to generate \emph{extra} acceleration to
+remove the miss the maneuver has already built up. A common design rule of thumb
+is a $3$--$5\times$ acceleration advantage.
+
+\paragraph{Measured result (this simulator).} Against a $10g$ weaving target
+($A_t = 100$ m/s$^2$), with an idealized interceptor (no lag, high closing
+speed), the miss stays sub-metre until $a_{\max}$ falls to roughly the target's
+own maneuver level, then jumps sharply:
+
+\begin{center}
+\begin{tabular}{r r}
+\hline
+$a_{\max}$ (m/s$^2$) & miss (m) \\
+\hline
+150 & 0.35 \\
+115 & 0.18 \\
+105 & 80 \\
+100 & 157 \\
+70  & 627 \\
+50  & 920 \\
+\hline
+\end{tabular}
+\end{center}
+
+The knee near $a_{\max}\approx 110$ m/s$^2$ ($\approx 1.1\times$ the target
+maneuver) is the minimum agility needed here. The margin is small only because
+the interceptor is otherwise ideal; adding lag and noise pushes the required
+margin toward the textbook $3$--$5\times$.
+
+\subsection{Autopilot lag}
+
+The interceptor cannot achieve a commanded acceleration instantly. The combined
+delay of seeker, autopilot, actuators, and airframe is modelled as a
+\textbf{first-order lag} with time constant $\tau$: the achieved acceleration
+chases the command,
+\begin{equation}
+\boxed{\;\dot{a}_{\text{ach}} = \frac{a_{\text{cmd}} - a_{\text{ach}}}{\tau}\;}
+\label{eq:lag}
+\end{equation}
+and the interceptor's velocity is driven by $a_{\text{ach}}$, \emph{not} by
+$a_{\text{cmd}}$.
+
+\paragraph{Step response.} For a constant command $a_{\text{cmd}}$ switched on at
+$t=0$ with $a_{\text{ach}}(0)=0$, \eqref{eq:lag} is a linear first-order ODE.
+Rewrite it as
+\begin{equation}
+\dot{a}_{\text{ach}} + \frac{1}{\tau}a_{\text{ach}} = \frac{a_{\text{cmd}}}{\tau},
+\end{equation}
+multiply by the integrating factor $e^{t/\tau}$ so the left side becomes an exact
+derivative,
+\begin{equation}
+\frac{d}{dt}\!\left(a_{\text{ach}}\,e^{t/\tau}\right) = \frac{a_{\text{cmd}}}{\tau}\,e^{t/\tau},
+\end{equation}
+integrate, and apply $a_{\text{ach}}(0)=0$:
+\begin{equation}
+\boxed{\;a_{\text{ach}}(t) = a_{\text{cmd}}\left(1 - e^{-t/\tau}\right).\;}
+\end{equation}
+So $\tau$ is the time to reach $1 - e^{-1} \approx 63\%$ of a commanded
+acceleration; $\approx 95\%$ is reached at $3\tau$. Larger $\tau$ = more
+sluggish.
+
+\paragraph{Frequency response and phase lag.} Because the weave is sinusoidal,
+what matters is how the lag treats an oscillation. The transfer function of
+\eqref{eq:lag} is $1/(1+\tau s)$; evaluating at $s = j\omega$ gives amplitude and
+phase
+\begin{equation}
+\lvert H(j\omega)\rvert = \frac{1}{\sqrt{1+(\omega\tau)^2}},
+\qquad
+\phi = -\arctan(\omega\tau).
+\end{equation}
+The achieved acceleration \textbf{lags the command by $\arctan(\omega\tau)$}. This
+single formula explains the APN result below.
+
+\paragraph{Measured result (this simulator).} Miss distance grows monotonically
+with lag (target weave $A_t=100$, $\omega_t=2$; $N=4$, $a_{\max}=150$):
+
+\begin{center}
+\begin{tabular}{r r}
+\hline
+$\tau$ (s) & miss (m) \\
+\hline
+0.05 & 0.13 \\
+0.10 & 0.32 \\
+0.20 & 0.41 \\
+0.30 & 0.95 \\
+0.50 & 2.58 \\
+1.00 & 72.1 \\
+\hline
+\end{tabular}
+\end{center}
+
+The blow-up at $\tau=1$ s is partly \emph{saturation}: the sluggish interceptor
+demands maximum $g$ for the whole flight and clips against $a_{\max}$. Raising
+$a_{\max}$ to $400$ m/s$^2$ drops that miss from $72$ m to $3.6$ m --- confirming
+the failure was authority-limited, not a guidance defect.
+
+\subsection{Interaction: why augmented PN can fail under lag}
+
+APN feeds the target acceleration forward (\S9) on the assumption that the
+command is executed promptly. Under autopilot lag the feed-forward term is
+delayed by the phase angle $\arctan(\omega_t \tau)$ derived above. Against an
+\emph{oscillating} maneuver this mistiming grows with $\tau$:
+\begin{center}
+\begin{tabular}{r r}
+\hline
+$\tau$ (s) & phase lag $\arctan(\omega_t\tau)$ \\
+\hline
+0.1 & $11^\circ$ \\
+0.5 & $45^\circ$ \\
+1.0 & $63^\circ$ \\
+\hline
+\end{tabular}
+\end{center}
+At small $\tau$ the feed-forward is nearly in phase and APN helps greatly; at
+large $\tau$ it arrives so late it partly opposes the correction actually needed,
+and APN can perform \emph{worse} than plain PN. Measured (with $a_{\max}=400$ so
+neither law saturates):
+\begin{center}
+\begin{tabular}{r r r}
+\hline
+$\tau$ (s) & PN miss (m) & APN miss (m) \\
+\hline
+0.1 & 0.32 & 0.05 \quad(APN $6\times$ better) \\
+0.5 & 1.59 & 0.85 \quad(APN better) \\
+1.0 & 3.56 & 6.60 \quad(APN \emph{worse}) \\
+\hline
+\end{tabular}
+\end{center}
+
+\paragraph{Lesson.} Guidance quality and airframe dynamics are coupled. A
+smarter guidance law cannot help when control authority is saturated, and naive
+feed-forward (APN) is counterproductive when lag makes it act out of phase with
+an oscillating target. Large-$\tau$ regimes call for \textbf{lag-compensated} or
+optimal guidance laws that account for $\tau$ explicitly. Against a \emph{steady}
+(non-oscillating) maneuver, by contrast, there is no phase to get wrong and APN
+helps regardless of lag.
+
+\subsection{A note on cheating}
+
+The APN term above uses the target's \emph{true} acceleration $\vec a_T$. In
+reality the interceptor does not know it and must \textbf{estimate} it from
+noisy position measurements --- the job of a tracking (Kalman) filter. The
+results here are therefore a best-case bound; replacing $\vec a_T$ with an
+estimate degrades them toward realistic performance.
 
 %======================================================================
 \section{Equation $\to$ code map}
@@ -345,7 +535,10 @@ Range & $R = \lvert\rvec\rvert$ & \texttt{double range = r.norm();} \\
 LOS direction & $\uhat = \rvec/R$ & \texttt{Vec3 u = r / range;} \\
 LOS rate vector & $\vec\Omega = (\rvec\times\vvec)/(\rvec\cdot\rvec)$ & \texttt{Vec3 Omega = cross(r,v)/dot(r,r);} \\
 Closing velocity & $V_c = -(\rvec\cdot\vvec)/R$ & \texttt{double Vc = -dot(r,v)/range;} \\
-PN command & $\vec a_c = N V_c(\vec\Omega\times\uhat)$ & \texttt{Vec3 int\_acc = N*Vc*cross(Omega,u);} \\
+PN command & $\vec a_c = N V_c(\vec\Omega\times\uhat)$ & \texttt{Vec3 a\_cmd = N*Vc*cross(Omega,u);} \\
+APN term & $+\tfrac{N}{2}\vec a_{T\perp}$ & \texttt{a\_cmd += 0.5*N*aT\_perp;} \\
+$g$-limit & clip $\lvert\vec a_c\rvert$ to $a_{\max}$ & \texttt{if(a\_mag>a\_max) a\_cmd=...;} \\
+Autopilot lag & $\dot a_{\text{ach}}=(a_{\text{cmd}}-a_{\text{ach}})/\tau$ & \texttt{Vec3 dacc=(a\_cmd-s.int\_acc)/tau;} \\
 \hline
 \end{tabular}
 \end{center}
