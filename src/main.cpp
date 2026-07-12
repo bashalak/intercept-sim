@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <random>
+#include <vector>
 #include "vec3.hpp"
 #include "engagement.hpp"
 #include "integrator.hpp"
@@ -119,6 +120,50 @@ Engagement derivative(const Engagement& s) {
              1.0 };
 }
 
+// One full engagement with a given noise seed. Returns the miss distance.
+// writeCsv=true dumps the trajectory to engage.csv (for a single run / plotting).
+double runEngagement(unsigned seed, bool writeCsv) {
+    rng.seed(seed);        // this run's noise realization
+    gauss.reset();         // clear any cached normal draw
+    trk.started = false;   // reset the estimator
+
+    Engagement s;
+    s.tgt_pos = {5000.0, 0.0, 0.0};
+    s.tgt_vel = {0.0, 300.0, 0.0};        // target crosses upward at 300 m/s
+    s.int_pos = {0.0, 0.0, 0.0};
+    double int_speed = 1000.0;
+    Vec3 los0 = s.tgt_pos - s.int_pos;
+    s.int_vel = int_speed * (los0 / los0.norm());
+
+    double dt   = 0.001, t = 0.0;     // physics step (1000 Hz)
+    int    sub  = 10;                 // physics steps per guidance update
+    double dt_g = sub * dt;           // seeker/guidance period = 0.01 s (100 Hz)
+    long   step = 0;
+    double miss = 1e9, prev_range = 1e18;
+
+    std::ofstream out;
+    if (writeCsv) { out.open("engage.csv"); out << "t,tx,ty,ix,iy,range\n"; }
+
+    while (t < 20.0) {
+        Vec3 rel = s.tgt_pos - s.int_pos;   // TRUE range (noise only affects the seeker)
+        double range = rel.norm();
+
+        if (writeCsv)
+            out << t << "," << s.tgt_pos.x << "," << s.tgt_pos.y << ","
+                << s.int_pos.x << "," << s.int_pos.y << "," << range << "\n";
+
+        if (range > prev_range) break;
+        prev_range = range;
+        miss = std::min(miss, range);
+
+        if (step % sub == 0)                 // seeker/guidance fires at 100 Hz...
+            g_cmd = guidance(s, dt_g);       // ...compute command, then HOLD
+        s = rk4_step(s, dt, derivative);     // plant integrates at 1000 Hz
+        t += dt; step++;
+    }
+    return miss;
+}
+
 int main(int argc, char** argv) {
     if (argc > 1) N       = std::atof(argv[1]);
     if (argc > 2) a_max   = std::atof(argv[2]);
@@ -127,52 +172,41 @@ int main(int argc, char** argv) {
     if (argc > 5) sigma      = std::atof(argv[5]);
     if (argc > 6) use_filter = (std::atoi(argv[6]) != 0);
     if (argc > 7) theta      = std::atof(argv[7]);
+    int ntrials = 1;
+    if (argc > 8) ntrials = std::atoi(argv[8]);
+
     std::cout << (use_apn ? "APN " : "PN  ")
               << (use_filter ? "[filter] " : "[cheat]  ")
               << "N = " << N << "  a_max = " << a_max << " m/s^2  "
               << "tau = " << tau << " s  sigma = " << sigma << " m  ";
     if (use_filter) std::cout << "theta = " << theta << "  ";
 
-    trk.started = false;   // reset the estimator for this run
+    if (ntrials <= 1) {
+        // Single run (fixed seed); writes CSV so you can still plot the trajectory.
+        double miss = runEngagement(12345, true);
+        std::cout << "Miss distance: " << miss << " m\n";
+    } else {
+        // Monte Carlo: many runs, each with a different noise seed.
+        std::vector<double> misses;
+        misses.reserve(ntrials);
+        for (int i = 0; i < ntrials; ++i)
+            misses.push_back(runEngagement(i + 1, false));
 
-    Engagement s;
-    // Planar engagement in the x-y plane (z stays 0 throughout).
-    s.tgt_pos = {5000.0, 0.0, 0.0};
-    s.tgt_vel = {0.0, 300.0, 0.0};        // target crosses upward at 300 m/s
+        double sum = 0.0;
+        for (double m : misses) sum += m;
+        double mean = sum / ntrials;
 
-    s.int_pos = {0.0, 0.0, 0.0};
-    double int_speed = 1000.0;
-    Vec3 los0 = s.tgt_pos - s.int_pos;
-    s.int_vel = int_speed * (los0 / los0.norm());
+        std::sort(misses.begin(), misses.end());
+        double cep = misses[ntrials / 2];             // median miss (CEP)
 
-    double dt   = 0.001, t = 0.0;     // physics integration step (1000 Hz)
-    int    sub  = 10;                 // physics steps per guidance update
-    double dt_g = sub * dt;           // seeker/guidance period = 0.01 s (100 Hz)
-    long   step = 0;
-    double miss = 1e9;
+        double R_kill = 3.0;                          // proximity-fuze kill radius, m
+        int hits = 0;
+        for (double m : misses) if (m < R_kill) ++hits;
+        double pHit = 100.0 * hits / ntrials;
 
-    std::ofstream out("engage.csv");
-    out << "t,tx,ty,ix,iy,range\n";
-
-    double prev_range = 1e18;
-    while (t < 20.0) {
-        // TRUE range (physical truth — noise only affects what the seeker SEES).
-        Vec3 rel = s.tgt_pos - s.int_pos;
-        double range = rel.norm();
-
-        out << t << "," << s.tgt_pos.x << "," << s.tgt_pos.y << ","
-            << s.int_pos.x << "," << s.int_pos.y << "," << range << "\n";
-
-        if (range > prev_range) break;
-        prev_range = range;
-        miss = std::min(miss, range);
-
-        if (step % sub == 0)                 // seeker/guidance fires at 100 Hz...
-            g_cmd = guidance(s, dt_g);       // ...compute command from a noisy look, then HOLD
-        s = rk4_step(s, dt, derivative);     // plant integrates at 1000 Hz with the held command
-        t += dt; step++;
+        std::cout << ntrials << " runs:  mean = " << mean << " m   "
+                  << "CEP = " << cep << " m   "
+                  << "P(hit<" << R_kill << "m) = " << pHit << "%\n";
     }
-
-    std::cout << "Miss distance: " << miss << " m\n";
     return 0;
 }

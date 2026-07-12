@@ -5,6 +5,10 @@
 \usepackage{amssymb}
 \usepackage{hyperref}
 \hypersetup{colorlinks=true, linkcolor=blue, urlcolor=blue}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
 
 \title{\textbf{Proportional Navigation \\ Theory and Derivations}}
 \author{intercept-sim project}
@@ -80,6 +84,33 @@ bearing to the target. Everything in PN is about how this one arrow behaves.
 
 %======================================================================
 \section{The engagement geometry (planar case)}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Stealth, scale=1.15]
+  \coordinate (M) at (0,0);
+  \coordinate (T) at (4,2.5);
+  \coordinate (V) at (2.2,2.9);            % tip of relative-velocity vector at T
+  \coordinate (F) at ($(M)!(V)!(T)$);      % foot of perpendicular onto the LOS line
+  \draw[gray,->] (-0.4,0)--(5.2,0) node[right]{$x$};
+  \draw[gray,->] (0,-0.4)--(0,3.6) node[above]{$y$};
+  \draw[very thick,->] (M)--(T) node[midway,above,sloped]{$\vec r$ (line of sight)};
+  \draw (1.1,0) arc (0:32:1.1);
+  \node at (1.5,0.32){$\lambda$};
+  \draw[blue,thick,->] (T)--(V) node[above right]{$\vec v$};
+  \draw[red,thick,->] (T)--(F) node[midway,below right,font=\small]{closing $\dot R$};
+  \draw[teal,thick,->] (F)--(V) node[midway,left,font=\small]{rotation $R\dot\lambda$};
+  \draw[dotted] (F)--(V);
+  \fill (M) circle (2.2pt) node[below left]{M};
+  \fill (T) circle (2.2pt) node[above right]{T};
+\end{tikzpicture}
+\caption{Engagement geometry. The line-of-sight vector $\vec r$ points from the
+interceptor M to the target T at angle $\lambda$. The relative velocity $\vec v$
+splits into a component \emph{along} the LOS (closing, $\dot R$) and a component
+\emph{across} it (rotation, $R\dot\lambda$). Guidance steers to null the
+rotation.}
+\label{fig:geometry}
+\end{figure}
 
 We start in \textbf{2D} because the geometry is easy to picture and every idea
 generalizes cleanly to 3D. Place the interceptor and target in the $x$--$y$
@@ -194,6 +225,40 @@ an angular rate.
 
 %======================================================================
 \section{The collision condition}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Stealth, scale=0.9]
+  \foreach \mx/\my/\tx/\ty in {0/0/2/2, 1/0.6/2.5/2.1, 2/1.2/3/2.2} {
+     \draw[dashed,gray] (\mx,\my)--(\tx,\ty);
+     \fill[blue] (\mx,\my) circle (1.6pt);
+     \fill[red]  (\tx,\ty) circle (1.6pt);
+  }
+  \draw[blue,->] (0,0)--(2.15,1.29);
+  \draw[red,->]  (2,2)--(3.1,2.24);
+  \node[blue] at (-0.1,-0.35){M};
+  \node[red]  at (1.85,2.35){T};
+  \node[align=center,font=\small] at (1.6,-1.0){LOS stays parallel\\$\Rightarrow$ collision};
+\end{tikzpicture}
+\hfill
+\begin{tikzpicture}[>=Stealth, scale=0.9]
+  \foreach \mx/\my/\tx/\ty in {0/0/2/2, 1/0.6/2.8/2.0, 2/1.2/3.4/1.8} {
+     \draw[dashed,gray] (\mx,\my)--(\tx,\ty);
+     \fill[blue] (\mx,\my) circle (1.6pt);
+     \fill[red]  (\tx,\ty) circle (1.6pt);
+  }
+  \draw[blue,->] (0,0)--(2.15,1.29);
+  \draw[red,->]  (2,2)--(3.55,1.75);
+  \node[blue] at (-0.1,-0.35){M};
+  \node[red]  at (1.85,2.35){T};
+  \node[align=center,font=\small] at (1.7,-1.0){LOS rotates (fans)\\$\Rightarrow$ miss};
+\end{tikzpicture}
+\caption{The collision condition. Left: on a collision course the line of sight
+keeps a constant direction (dashed LOS lines stay parallel) while the range
+closes. Right: if the LOS rotates (the lines fan out), the interceptor passes at
+a nonzero miss. PN steers to keep the LOS from rotating.}
+\label{fig:collision}
+\end{figure}
 
 Suppose neither body accelerates --- both fly straight at constant velocity, so
 $\vvec$ is constant. Claim:
@@ -364,6 +429,22 @@ timescale the interceptor must keep up with.
 
 \subsection{Acceleration limit (saturation)}
 
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[
+   xlabel={interceptor limit $a_{\max}$ (m/s$^2$)}, ylabel={miss distance (m)},
+   width=11cm, height=6cm, grid=both, mark size=2.5pt]
+\addplot[thick, mark=*, color=red] coordinates {(50,920)(70,627)(100,157)(105,80)(115,0.18)(150,0.35)};
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{The saturation cliff, measured. Miss versus interceptor acceleration
+limit against a $10g$ weaving target (idealized interceptor). Below
+$a_{\max}\approx110$ m/s$^2$ the command saturates and the miss explodes (note
+the logarithmic vertical axis).}
+\label{fig:cliff}
+\end{figure}
+
 An airframe can only pull a finite lateral acceleration $a_{\max}$ (its
 ``$g$-limit''). When the guidance command exceeds it, the command
 \textbf{saturates}: the direction is preserved but the magnitude is clipped,
@@ -522,6 +603,267 @@ results here are therefore a best-case bound; replacing $\vec a_T$ with an
 estimate degrades them toward realistic performance.
 
 %======================================================================
+\section{State estimation: tracking the target through noise}
+\label{sec:estimation}
+
+Everything above assumed the interceptor knows the target's position, velocity
+(and, for APN, acceleration) exactly. A real interceptor knows its \emph{own}
+state precisely (onboard inertial navigation) but sees the target only through a
+\textbf{noisy seeker measurement of position}. It must \textbf{estimate} the
+target's velocity and acceleration from a stream of noisy positions. This
+section builds that estimator from scratch.
+
+\subsection{The problem, and why naive differencing fails}
+
+The seeker returns a measured target position
+\begin{equation}
+\vec z_k = \vec r_{T,k} + \vec n_k, \qquad \vec n_k \sim \mathcal N(0,\sigma^2),
+\end{equation}
+at discrete times $t_k = k\,\Delta t$, where $\vec n_k$ is Gaussian measurement
+noise with standard deviation $\sigma$. Guidance needs the \emph{velocity}. The
+naive estimate is a finite difference,
+\begin{equation}
+\vec v_{\text{est}} \approx \frac{\vec z_k - \vec z_{k-1}}{\Delta t}.
+\end{equation}
+Its noise is $(\vec n_k - \vec n_{k-1})/\Delta t$, with standard deviation
+\begin{equation}
+\sigma_v = \frac{\sqrt{2}\,\sigma}{\Delta t}.
+\end{equation}
+For $\sigma = 20$ m and $\Delta t = 0.01$ s this is $\approx 2800$ m/s of noise
+on a $\sim 300$ m/s velocity --- useless. \textbf{Differencing amplifies noise
+by $1/\Delta t$.} We need an estimator that averages over time while still
+following genuine motion.
+
+\subsection{The predict--correct paradigm}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Stealth,
+   box/.style={draw,rounded corners,align=center,minimum height=1cm,text width=2.7cm,font=\small}]
+  \node[box] (predict) at (0,0)   {\textbf{Predict}\\advance estimate\\by motion model};
+  \node[box] (correct) at (5,0)   {\textbf{Correct}\\nudge toward\\measurement};
+  \node[font=\small] (meas) at (5,1.7) {noisy measurement $\vec z$};
+  \draw[->] (predict.north) to[bend left=22] node[above,font=\small]{$\hat p^-$} (correct.north);
+  \draw[->] (correct.south) to[bend left=22] node[below,font=\small]{updated estimate} (predict.south);
+  \draw[->] (meas)--(correct);
+\end{tikzpicture}
+\caption{The predict--correct cycle at the heart of every Kalman-type filter.
+Predict advances the estimate with a motion model; correct pulls it toward the
+noisy measurement by a fraction (the gain) of the residual. Velocity and
+acceleration are corrected from the \emph{position} residual.}
+\label{fig:predictcorrect}
+\end{figure}
+
+Every filter in the Kalman family runs a two-step cycle each measurement:
+\begin{enumerate}
+\item \textbf{Predict.} Use the current estimate and a motion model to guess the
+state now: e.g.\ ``it was here moving at this velocity, so $\Delta t$ later it
+should be there.''
+\item \textbf{Correct.} Compare the prediction to the measurement. The difference
+is the \textbf{residual} $\vec r = \vec z - \vec z_{\text{pred}}$. Nudge the
+estimate toward the measurement by a fraction of the residual --- a little for a
+noisy sensor, a lot for a trusted one.
+\end{enumerate}
+The key idea: the \emph{velocity} (and acceleration) estimate is also corrected
+from the position residual. If the target keeps appearing ahead of where we
+predicted, it must be moving faster than we thought. Information about the
+unmeasured states leaks in through the position residual --- smoothly, without
+raw differencing.
+
+\subsection{The $\alpha$--$\beta$ filter (constant-velocity model)}
+
+State: estimated position $\hat p$ and velocity $\hat v$ (per axis). Assume the
+target moves at constant velocity between updates.
+
+\paragraph{Predict.}
+\begin{equation}
+\hat p^- = \hat p + \Delta t\,\hat v, \qquad \hat v^- = \hat v.
+\end{equation}
+
+\paragraph{Correct} (measurement $z$, residual $r = z - \hat p^-$):
+\begin{equation}
+\hat p = \hat p^- + \alpha\,r, \qquad
+\hat v = \hat v^- + \frac{\beta}{\Delta t}\,r.
+\end{equation}
+Here $\alpha,\beta \in (0,1)$ are fixed gains.
+
+\paragraph{Why $\beta/\Delta t$ for velocity?} The residual $r$ is a
+\emph{position} error (metres). To update a velocity (m/s) we need a quantity
+with velocity units; the natural one is $r/\Delta t$ --- the velocity implied by
+covering the position error $r$ in one time step. The dimensionless fraction
+$\beta$ says how much of that implied velocity to believe:
+$\Delta \hat v = \beta \cdot (r/\Delta t)$.
+
+Small gains average over many measurements (good noise rejection, slow to react);
+large gains react fast (good tracking, noisy). A standard balanced pairing
+(Benedict--Bordner) links them by $\beta = \alpha^2/(2-\alpha)$.
+
+\subsection{The $\alpha$--$\beta$--$\gamma$ filter (constant-acceleration model)}
+
+The constant-velocity model lags whenever the target accelerates (a weave). Add
+an estimated acceleration $\hat a$ and assume \emph{constant acceleration}
+between updates.
+
+\paragraph{Predict} (kinematics of constant acceleration):
+\begin{equation}
+\hat p^- = \hat p + \Delta t\,\hat v + \tfrac12 \Delta t^2\,\hat a, \qquad
+\hat v^- = \hat v + \Delta t\,\hat a, \qquad
+\hat a^- = \hat a.
+\end{equation}
+
+\paragraph{Correct} (residual $r = z - \hat p^-$):
+\begin{equation}
+\hat p = \hat p^- + \alpha\,r, \qquad
+\hat v = \hat v^- + \frac{\beta}{\Delta t}\,r, \qquad
+\hat a = \hat a^- + \frac{2\gamma}{\Delta t^2}\,r.
+\end{equation}
+
+\paragraph{Why $2\gamma/\Delta t^2$ for acceleration?} Under constant
+acceleration a position error accumulates as $r = \tfrac12 a\,\Delta t^2$, so the
+acceleration implied by a position error $r$ over one step is $a = 2r/\Delta t^2$.
+The dimensionless fraction $\gamma$ says how much of it to believe:
+$\Delta \hat a = \gamma \cdot (2r/\Delta t^2)$.
+
+\paragraph{One knob: the memory parameter $\theta$.} Choosing three gains
+independently is awkward. The \textbf{critically damped} design places all filter
+poles at a single value $\theta \in (0,1)$ and derives the gains from it:
+\begin{equation}
+\boxed{\;
+\alpha = 1-\theta^3, \qquad
+\beta = 1.5\,(1-\theta^2)(1-\theta), \qquad
+\gamma = (1-\theta)^3.
+\;}
+\end{equation}
+$\theta$ is the filter's \textbf{memory}: $\theta \to 1$ gives small gains, long
+memory, heavy smoothing (low noise, high lag); $\theta \to 0$ gives large gains,
+short memory (fast, noisy). The effective averaging time is
+$\approx \Delta t/(1-\theta)$.
+
+\subsection{The bandwidth--noise trade-off}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[
+   xlabel={filter memory $\theta$}, ylabel={miss distance (m)},
+   width=11cm, height=6cm, grid=both, mark size=2.5pt,
+   xtick={0.90,0.95,0.97,0.99}]
+\addplot[thick, mark=*, color=blue] coordinates {(0.90,1005)(0.95,167)(0.97,9.5)(0.99,41)};
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{The bandwidth--noise trade-off, measured. Honest augmented PN miss
+versus the filter memory $\theta$ ($\sigma=20$ m). Low $\theta$: the acceleration
+estimate is dominated by noise. High $\theta$: it lags the weave. The optimum
+sits near $\theta\approx0.97$ (note the logarithmic vertical axis).}
+\label{fig:ucurve}
+\end{figure}
+
+Estimating a derivative of a noisy signal amplifies noise; smoothing suppresses
+it but adds lag. Position is measured directly (easy); velocity is one
+derivative (harder); \textbf{acceleration is two derivatives (brutal)}. So the
+acceleration channel is by far the noisiest, and its gain $\gamma$ must be small
+--- at the cost of lag.
+
+This trade-off has a sweet spot. Measured miss distance of honest augmented PN
+(APN using the \emph{estimated} target acceleration) versus $\theta$, at
+$\sigma=20$ m, $N=4$, $a_{\max}=150$, $\tau=0.3$ s:
+\begin{center}
+\begin{tabular}{r r l}
+\hline
+$\theta$ & miss (m) & \\
+\hline
+0.90 & 1005 & gains too high: acceleration estimate is pure noise \\
+0.95 & 167  & still too noisy \\
+0.97 & 9.5  & sweet spot \\
+0.99 & 41   & over-smoothed: acceleration estimate lags the weave \\
+\hline
+\end{tabular}
+\end{center}
+The U-shape (minimum near $\theta \approx 0.97$) is the classic
+variance-versus-lag trade-off that governs every filter.
+
+\subsection{Sampling: the digital guidance loop}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Stealth,
+   box/.style={draw,rounded corners,align=center,minimum height=0.9cm,text width=2.0cm,font=\small}]
+  \node[box] (seeker) at (0,2)   {Seeker\\(+noise $\sigma$)};
+  \node[box] (filter) at (3.3,2) {Filter $\alpha\beta\gamma$};
+  \node[box] (guid)   at (6.6,2) {PN / APN};
+  \node[box] (glim)   at (9.9,2) {$g$-limit};
+  \node[box] (lag)    at (9.9,0) {Autopilot lag $\tau$};
+  \node[box] (plant)  at (4.7,0) {Interceptor \& target dynamics};
+  \draw[->] (seeker)--(filter);
+  \draw[->] (filter)--(guid) node[midway,above,font=\small]{$\hat p,\hat v,\hat a$};
+  \draw[->] (guid)--(glim);
+  \draw[->] (glim)--(lag) node[midway,right,font=\small]{$a_{\mathrm{cmd}}$};
+  \draw[->] (lag)--(plant);
+  \draw[->] (plant.west) -| (seeker.south) node[near start,below,font=\small]{true geometry};
+\end{tikzpicture}
+\caption{The closed guidance loop. The seeker measures the target (with noise);
+the filter estimates its state $(\hat p,\hat v,\hat a)$; PN/APN forms a command;
+the $g$-limit and autopilot lag shape what the interceptor actually achieves; the
+motion changes the geometry, which the seeker measures again. Guidance is digital
+(sampled and held); the plant is integrated continuously.}
+\label{fig:loop}
+\end{figure}
+
+A real seeker updates at a finite rate (here $100$ Hz), not continuously. The
+guidance command is computed at each seeker update and \textbf{held constant}
+until the next one --- a \emph{zero-order hold}. Meanwhile the physical plant is
+integrated on a much finer step (here $1000$ Hz). This \textbf{multi-rate}
+structure (slow digital guidance, fast continuous plant) is how real systems are
+built and simulated. Note that the filter gains depend on the update period
+$\Delta t$ (through the $\beta/\Delta t$ and $2\gamma/\Delta t^2$ factors), so
+changing the seeker rate re-tunes the filter.
+
+\subsection{Consequence for guidance: the APN estimation penalty}
+
+Augmented PN adds $\tfrac{N}{2}\vec a_{T\perp}$ to the command. When
+$\vec a_T$ is \emph{estimated}, this injects the acceleration-estimate noise
+\emph{directly} into the steering command. Because acceleration is the hardest
+state to estimate, that injected noise can cost more than APN's anticipation
+buys. Measured (same conditions, best $\theta$):
+\begin{center}
+\begin{tabular}{l r}
+\hline
+guidance law & miss (m) \\
+\hline
+PN, filtered velocity & 1.5 \\
+APN, \emph{true} acceleration (idealized) & 5.0 \\
+APN, \emph{estimated} acceleration (honest, best $\theta$) & 9.5 \\
+\hline
+\end{tabular}
+\end{center}
+
+\paragraph{Lesson.} Under realistic measurement noise, estimating the target's
+acceleration well enough for APN to \emph{help} is hard; plain PN on a filtered
+velocity is often the more robust choice. APN's theoretical advantage (\S9)
+assumes good knowledge of $\vec a_T$ --- which requires a low-noise seeker or a
+better estimator. Target-acceleration estimation is the practical Achilles' heel
+of APN. (These are single-run numbers; rigorous ranking requires the Monte Carlo
+campaign of the next milestone.)
+
+\subsection{Relation to the full Kalman filter}
+
+The $\alpha$--$\beta$(--$\gamma$) filter is the \textbf{fixed-gain, steady-state}
+special case of the Kalman filter for a constant-velocity (constant-acceleration)
+model. The full Kalman filter keeps a \textbf{covariance} $P$ (its own uncertainty)
+and computes \emph{time-varying, optimal} gains each step from $P$, the process
+noise $Q$ (how much the target can deviate from the model), and the measurement
+noise $R = \sigma^2$:
+\begin{equation}
+K = \frac{P^-\,H^\top}{H P^- H^\top + R} \quad\text{(Kalman gain)},
+\end{equation}
+with predict/update of both the state and $P$. The single knob $\theta$ here
+plays the role of the $Q/R$ ratio: more assumed process noise (or more trusted
+measurements) $\Rightarrow$ larger gains $\Rightarrow$ smaller $\theta$. A full
+Kalman filter would set these gains optimally and adapt them as uncertainty
+evolves; the $\alpha$--$\beta$--$\gamma$ filter is the intuition-building
+fixed-gain version and, once at steady state, the two coincide.
+
+%======================================================================
 \section{Equation $\to$ code map}
 
 \begin{center}
@@ -539,6 +881,9 @@ PN command & $\vec a_c = N V_c(\vec\Omega\times\uhat)$ & \texttt{Vec3 a\_cmd = N
 APN term & $+\tfrac{N}{2}\vec a_{T\perp}$ & \texttt{a\_cmd += 0.5*N*aT\_perp;} \\
 $g$-limit & clip $\lvert\vec a_c\rvert$ to $a_{\max}$ & \texttt{if(a\_mag>a\_max) a\_cmd=...;} \\
 Autopilot lag & $\dot a_{\text{ach}}=(a_{\text{cmd}}-a_{\text{ach}})/\tau$ & \texttt{Vec3 dacc=(a\_cmd-s.int\_acc)/tau;} \\
+Filter predict & $\hat p^-=\hat p+\Delta t\,\hat v+\tfrac12\Delta t^2\hat a$ & \texttt{pos\_pred = trk.pos + dt*trk.vel + ...;} \\
+Filter correct ($v$) & $\hat v=\hat v^-+(\beta/\Delta t)\,r$ & \texttt{trk.vel += (b/dt)*resid;} \\
+Filter correct ($a$) & $\hat a=\hat a^-+(2\gamma/\Delta t^2)\,r$ & \texttt{trk.acc += (2*g/(dt*dt))*resid;} \\
 \hline
 \end{tabular}
 \end{center}
