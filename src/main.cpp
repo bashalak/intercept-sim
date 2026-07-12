@@ -31,26 +31,39 @@ Vec3 targetAccel(double t) {
     return {A_t * std::sin(w_t * t), 0.0, 0.0};
 }
 
-// ---- M4: target state estimator (alpha-beta tracker) ----
-bool   use_filter = false;  // false = cheat with true target velocity; true = estimate it
-double alpha = 0.1;         // position correction gain (0..1)
-double beta  = 0.005;       // velocity correction gain
+// ---- M4: target state estimator (alpha-beta-gamma tracker) ----
+bool   use_filter = false;  // false = cheat with true target state; true = estimate it
+double theta = 0.95;        // filter memory (0..1): higher = smoother but laggier
 
-// Alpha-beta tracker: estimates the target's position & velocity from the
-// stream of noisy position measurements, assuming a constant-velocity model.
-struct Tracker { Vec3 pos, vel; bool started = false; };
+// Alpha-beta-gamma tracker: estimates the target's position, velocity AND
+// acceleration from the stream of noisy position measurements, assuming a
+// constant-acceleration model. The three correction gains are derived from a
+// single "memory" parameter theta (critically damped design).
+struct Tracker { Vec3 pos, vel, acc; bool started = false; };
 Tracker trk;
 
 void trackerUpdate(const Vec3& meas, double dt) {
     if (!trk.started) {                        // first measurement: seed position
-        trk.pos = meas; trk.vel = {0, 0, 0};
+        trk.pos = meas; trk.vel = {0,0,0}; trk.acc = {0,0,0};
         trk.started = true;
         return;
     }
-    Vec3 pos_pred = trk.pos + dt * trk.vel;    // PREDICT: where should it be now?
-    Vec3 resid    = meas - pos_pred;           // residual: how wrong was the guess?
-    trk.pos = pos_pred + alpha * resid;        // CORRECT position toward measurement
-    trk.vel = trk.vel  + (beta / dt) * resid;  // CORRECT velocity from the residual
+    // Gains from one knob: higher theta -> smaller gains -> smoother, laggier.
+    double a = 1.0 - theta*theta*theta;
+    double b = 1.5 * (1.0 - theta*theta) * (1.0 - theta);
+    double g = (1.0 - theta) * (1.0 - theta) * (1.0 - theta);
+
+    // PREDICT using the constant-acceleration model.
+    Vec3 pos_pred = trk.pos + dt*trk.vel + 0.5*dt*dt*trk.acc;
+    Vec3 vel_pred = trk.vel + dt*trk.acc;
+    Vec3 acc_pred = trk.acc;
+
+    Vec3 resid = meas - pos_pred;              // how wrong was the prediction?
+
+    // CORRECT all three states from the one residual.
+    trk.pos = pos_pred + a * resid;
+    trk.vel = vel_pred + (b / dt) * resid;
+    trk.acc = acc_pred + (2.0*g / (dt*dt)) * resid;
 }
 
 // -------- GUIDANCE (discrete, sensor-based) --------
@@ -82,7 +95,9 @@ Vec3 guidance(const Engagement& s, double dt) {
 
     Vec3 a_cmd = N * Vc * cross(Omega, u);      // plain PN
     if (use_apn) {
-        Vec3 aT      = targetAccel(s.t);
+        // APN feed-forward: use the ESTIMATED target accel when filtering
+        // (honest), or the true accel when cheating.
+        Vec3 aT      = use_filter ? trk.acc : targetAccel(s.t);
         Vec3 aT_perp = aT - dot(aT, u) * u;
         a_cmd = a_cmd + 0.5 * N * aT_perp;
     }
@@ -111,10 +126,12 @@ int main(int argc, char** argv) {
     if (argc > 4) use_apn = (std::atoi(argv[4]) != 0);
     if (argc > 5) sigma      = std::atof(argv[5]);
     if (argc > 6) use_filter = (std::atoi(argv[6]) != 0);
+    if (argc > 7) theta      = std::atof(argv[7]);
     std::cout << (use_apn ? "APN " : "PN  ")
               << (use_filter ? "[filter] " : "[cheat]  ")
               << "N = " << N << "  a_max = " << a_max << " m/s^2  "
               << "tau = " << tau << " s  sigma = " << sigma << " m  ";
+    if (use_filter) std::cout << "theta = " << theta << "  ";
 
     trk.started = false;   // reset the estimator for this run
 
