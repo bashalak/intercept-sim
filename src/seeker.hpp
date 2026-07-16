@@ -4,6 +4,8 @@
 #include <cmath>
 #include <random>
 #include <algorithm>
+#include <string>
+#include <fstream>
 #include "vec3.hpp"
 #include "camera.hpp"
 
@@ -14,7 +16,8 @@
 //   rng   : shared RNG (advances it — keeps runs reproducible per seed)
 inline Vec3 measureLOS(const Vec3& int_pos, const Vec3& boresight,
                        const Vec3& tgt_pos, double scale,
-                       std::mt19937& rng, bool& ok) {
+                       std::mt19937& rng, bool& ok,
+                       const std::string& dumpPath = "") {
     const int    N   = 64;                     // smaller sensor: fast enough for the loop
     const double fov = 10.0 * M_PI / 180.0;
     Camera cam; cam.setup(int_pos, boresight, N, fov);
@@ -61,6 +64,18 @@ inline Vec3 measureLOS(const Vec3& int_pos, const Vec3& boresight,
             img[r * N + c] = val;
             if (val > bmax) { bmax = val; br = r; bc = c; }
         }
+
+    // --- Optionally dump this frame to CSV (for the seeker-view visual) ---
+    if (!dumpPath.empty()) {
+        std::ofstream f(dumpPath);
+        for (int r = 0; r < N; ++r) {
+            for (int c = 0; c < N; ++c) {
+                f << img[r * N + c];
+                if (c < N - 1) f << ",";
+            }
+            f << "\n";
+        }
+    }
 
     // --- Weighted centroid in a window around the brightest pixel ---
     double bg = 0.0; for (double v : img) bg += v; bg /= (N * N);

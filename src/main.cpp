@@ -5,6 +5,7 @@
 #include <cmath>
 #include <random>
 #include <vector>
+#include <string>
 #include "vec3.hpp"
 #include "engagement.hpp"
 #include "integrator.hpp"
@@ -18,6 +19,9 @@ bool   use_apn = false;  // false = plain PN, true = Augmented PN
 double sigma   = 0.0;    // seeker measurement noise std-dev, metres
 bool   use_image = false; // true = measure target from a rendered seeker image (M6)
 double img_scale = 1.0e10;// target brightness for the seeker image (SNR knob)
+bool   dump_frames = false; // dump a few seeker frames during a single image run
+int    g_gstep = 0;         // guidance-call counter (for frame dumping)
+int    g_frames_saved = 0;
 
 // ---- Random number generator for measurement noise ----
 // Fixed seed => reproducible runs (varying the seed per run comes in M5).
@@ -84,8 +88,12 @@ Vec3 guidance(const Engagement& s, double dt) {
         // to the airframe.
         Vec3 boresight = trk.started ? (trk.pos - s.int_pos) : s.int_vel;
         boresight = boresight / boresight.norm();
+        std::string dumpPath;
+        if (dump_frames && (g_gstep % 80 == 0) && g_frames_saved < 6)
+            dumpPath = "frame_" + std::to_string(g_frames_saved++) + ".csv";
+        ++g_gstep;
         bool ok;
-        Vec3 los = measureLOS(s.int_pos, boresight, s.tgt_pos, img_scale, rng, ok);
+        Vec3 los = measureLOS(s.int_pos, boresight, s.tgt_pos, img_scale, rng, ok, dumpPath);
         double range = (s.tgt_pos - s.int_pos).norm();     // range assumed known
         tgt_meas = s.int_pos + range * los;                // image-derived position
     } else {
@@ -144,6 +152,7 @@ double runEngagement(unsigned seed, bool writeCsv) {
     rng.seed(seed);        // this run's noise realization
     gauss.reset();         // clear any cached normal draw
     trk.started = false;   // reset the estimator
+    g_gstep = 0; g_frames_saved = 0;   // reset frame-dump counters
 
     Engagement s;
     s.tgt_pos = {5000.0, 0.0, 0.0};
@@ -204,6 +213,7 @@ int main(int argc, char** argv) {
 
     if (ntrials <= 1) {
         // Single run (fixed seed); writes CSV so you can still plot the trajectory.
+        dump_frames = use_image;    // capture seeker frames on a single image run
         double miss = runEngagement(12345, true);
         std::cout << "Miss distance: " << miss << " m\n";
     } else {
