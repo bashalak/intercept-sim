@@ -16,3 +16,15 @@ add_executable(tests tests/tests.cpp)
 target_include_directories(tests PRIVATE src tests)
 target_compile_options(tests PRIVATE -Wall -Wextra -O2)
 add_test(NAME unit COMMAND tests)
+
+# --- interactive real-time demo (optional; only builds if raylib is installed,
+#     so CI without raylib just skips it) ---
+find_package(raylib QUIET)
+if(raylib_FOUND)
+    add_executable(demo demo/main.cpp)
+    target_include_directories(demo PRIVATE src)
+    target_link_libraries(demo raylib)
+    target_compile_options(demo PRIVATE -Wall -Wextra -O2)
+else()
+    message(STATUS "raylib not found - skipping the 'demo' target")
+endif()

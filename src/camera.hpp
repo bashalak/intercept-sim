@@ -8,7 +8,7 @@
 // The camera has an orthonormal frame: ez is the boresight (optical axis it
 // looks along), ex points right in the image, ey points up. Projecting a world
 // point means expressing it in this frame, then dividing by depth (perspective).
-struct Camera {
+struct PinholeCamera {
     Vec3 pos;              // camera position, world frame
     Vec3 ex, ey, ez;       // camera axes in world frame (ez = optical axis)
     int  N = 128;          // sensor is N x N pixels

@@ -47,7 +47,7 @@ TEST_CASE("RK4 matches the closed-form projectile range") {
 
 // ---- Camera: an on-axis point projects to the sensor centre ----
 TEST_CASE("Camera projects an on-axis target to the sensor centre") {
-    Camera cam;
+    PinholeCamera cam;
     cam.setup(Vec3{0, 0, 0}, Vec3{1, 0, 0}, 128, 10.0 * M_PI / 180.0);
 
     double px, py;
