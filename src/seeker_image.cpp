@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     // --- Build the seeker camera ---
     int    N   = 128;                     // 128 x 128 pixel sensor
     double fov = 10.0 * M_PI / 180.0;     // 10 degree full field of view
-    Camera cam;
+    PinholeCamera cam;
     cam.setup(int_pos, boresight, N, fov);
 
     double px, py;
