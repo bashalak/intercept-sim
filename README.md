@@ -13,6 +13,27 @@ result is validated against analytic theory or measured statistically; the
 accompanying document [`docs/proportional_navigation.tex`](docs/proportional_navigation.tex)
 derives all of it from first principles.
 
+### What the seeker sees during an intercept
+
+![Seeker frames, early to late](assets/frames.png)
+
+Frames from the onboard IR seeker during a closed-loop engagement (early → late).
+The gimballed seeker keeps the target centred; as the interceptor closes, the
+target brightens (∝ 1/R²) and the lock sharpens — the seeker is most accurate
+exactly when it matters.
+
+### The engagement, and the key results
+
+![Engagement trajectory](assets/engagement.png)
+
+![Headline studies](assets/results.png)
+
+*Left:* miss distance falls off a cliff once the interceptor can no longer
+out-accelerate a 10 g weaving target. *Middle:* the filter's bandwidth–noise
+trade-off — too little smoothing is noisy, too much lags the maneuver.
+*Right:* under realistic seeker noise, plain PN beats augmented PN, because
+estimating target acceleration well enough for APN is hard.
+
 ## What it does
 
 - **3-DOF engagement simulation** — target and interceptor as point masses in 3D,

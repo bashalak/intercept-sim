@@ -1,8 +1,11 @@
 import matplotlib
 matplotlib.use("Agg")
+import os
 import numpy as np
 import matplotlib.pyplot as plt
 import glob
+
+os.makedirs("assets", exist_ok=True)
 
 files = sorted(glob.glob("frame_*.csv"),
                key=lambda f: int(f.split("_")[1].split(".")[0]))
@@ -22,5 +25,5 @@ for ax, f in zip(axes, files):
 
 fig.suptitle("What the seeker sees during the engagement  (early → late)")
 plt.tight_layout()
-plt.savefig("frames.png", dpi=120)
-print(f"saved frames.png ({n} frames)")
+plt.savefig("assets/frames.png", dpi=120)
+print(f"saved assets/frames.png ({n} frames)")

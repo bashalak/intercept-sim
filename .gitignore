@@ -10,6 +10,5 @@ build/
 *.out
 *.toc
 
-# generated images — but keep the portfolio seeker-frame strip
-*.png
-!frames.png
+# generated images in the repo root (portfolio images live in assets/, which is tracked)
+/*.png
