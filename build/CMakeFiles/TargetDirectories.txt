@@ -1,3 +1,4 @@
 /home/baker/intercept-sim/build/CMakeFiles/sim.dir
+/home/baker/intercept-sim/build/CMakeFiles/seeker.dir
 /home/baker/intercept-sim/build/CMakeFiles/edit_cache.dir
 /home/baker/intercept-sim/build/CMakeFiles/rebuild_cache.dir

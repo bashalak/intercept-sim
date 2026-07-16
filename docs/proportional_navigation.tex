@@ -864,6 +864,214 @@ evolves; the $\alpha$--$\beta$--$\gamma$ filter is the intuition-building
 fixed-gain version and, once at steady state, the two coincide.
 
 %======================================================================
+\section{Monte Carlo performance evaluation}
+\label{sec:montecarlo}
+
+With measurement noise in the loop, a \emph{single} engagement is one random
+draw --- its miss distance is a sample, not a performance figure. (We saw a
+$\sigma=50$~m run beat a $\sigma=5$~m run purely by luck.) To characterise the
+system we must run many engagements, each with an independent noise realisation,
+and study the \textbf{distribution} of outcomes.
+
+\subsection{Performance statistics}
+
+From $M$ independent runs with miss distances $m_1,\dots,m_M$:
+\begin{itemize}
+\item \textbf{Mean miss} $\bar m = \tfrac1M\sum_i m_i$ --- average performance.
+\item \textbf{CEP} (Circular Error Probable) --- the median miss; the radius of
+the circle containing half the impacts. A robust ``typical'' miss, insensitive
+to rare large outliers.
+\item \textbf{Hit probability} $P_{\text{hit}} = \tfrac1M\,\#\{m_i < R_{\text{kill}}\}$
+--- the fraction landing inside the warhead's lethal radius $R_{\text{kill}}$.
+The number that ultimately matters.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Stealth, scale=1.3]
+  \draw[->] (-1.6,0)--(1.6,0); \draw[->] (0,-1.6)--(0,1.6);
+  \fill (0,0) circle (1.6pt) node[below right]{\small aim point};
+  \foreach \x/\y in {0.30/0.45, -0.35/0.20, 0.55/-0.30, -0.20/-0.55, 0.80/0.35,
+                     -0.70/0.45, 0.20/0.80, -0.45/-0.30, 1.15/0.20, 0.10/-1.00,
+                     -0.95/-0.25, 0.40/0.10, -0.15/0.65, 0.65/0.60, -0.55/-0.70}
+       \fill[blue] (\x,\y) circle (1.1pt);
+  \draw[red,thick] (0,0) circle (0.7);
+  \node[red] at (1.05,-0.75){\small CEP};
+\end{tikzpicture}
+\caption{CEP illustrated (schematic). Each dot is one engagement's impact point
+relative to the target; noise scatters them. The CEP is the radius of the circle
+containing half of them --- a robust measure of typical miss.}
+\label{fig:cep}
+\end{figure}
+
+\subsection{Measured result: PN vs APN under noise}
+
+Running $1000$ engagements per configuration ($\sigma=20$ m, $N=4$,
+$a_{\max}=150$, $\tau=0.3$ s, honest $\alpha$-$\beta$-$\gamma$ estimation):
+\begin{center}
+\begin{tabular}{l r r r}
+\hline
+guidance & mean miss (m) & CEP (m) & $P(\text{hit}<3\text{ m})$ \\
+\hline
+PN, filtered  & 6.0  & 5.4  & 27.7\% \\
+APN, filtered & 16.4 & 11.8 & 11.8\% \\
+\hline
+\end{tabular}
+\end{center}
+Now the comparison is decisive and reproducible (fixed seeds $1\dots M$): plain PN
+roughly triples the hit probability. The single-run ambiguity of \S\ref{sec:estimation}
+is resolved --- under realistic noise, feeding an estimated target acceleration
+into APN does net harm.
+
+\subsection{The engagement envelope}
+
+Sweeping a parameter and plotting $P_{\text{hit}}$ against it gives the
+\textbf{engagement envelope} --- the performance boundary of the interceptor.
+The natural sweeps are hit probability versus launch range, versus target
+maneuver, or (since it dominates here) versus seeker noise $\sigma$. This single
+curve summarises ``against what, and how well.''
+
+%======================================================================
+\section{The infrared seeker and image formation}
+\label{sec:seeker}
+
+Until now the seeker returned a target \emph{position} (with noise). A real IR
+seeker returns an \textbf{image} --- a grid of pixel intensities --- and the
+target must be found within it. This section builds the image and closes the
+loop on it.
+
+\subsection{The pinhole camera}
+
+A pinhole camera maps a 3D world point to a 2D pixel. The camera has an
+orthonormal frame: optical axis (boresight) $\hat e_z$, and image-plane axes
+$\hat e_x$ (right), $\hat e_y$ (up). For a world point $\vec w$, the
+camera-to-point vector $\vec d = \vec w - \vec p_{\text{cam}}$ has camera-frame
+coordinates
+\begin{equation}
+x_c = \vec d\cdot\hat e_x,\quad y_c = \vec d\cdot\hat e_y,\quad z_c = \vec d\cdot\hat e_z,
+\end{equation}
+where $z_c$ is the depth along the optical axis. By similar triangles (Fig.~\ref{fig:pinhole})
+the pixel offsets from the sensor centre are
+\begin{equation}
+\boxed{\; u = f\,\frac{x_c}{z_c},\qquad v = f\,\frac{y_c}{z_c}, \;}
+\end{equation}
+the \textbf{perspective divide} (distant objects appear smaller). The focal
+length in pixels follows from the field of view and sensor size $N$:
+\begin{equation}
+f = \frac{N/2}{\tan(\text{FOV}/2)}.
+\end{equation}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>=Stealth, scale=1.0]
+  \coordinate (O) at (0,0);
+  \coordinate (W) at (6,2.2);
+  \draw[->] (-0.5,0) -- (7,0) node[right]{optical axis $\hat e_z$};
+  \draw[thick] (1.5,-1.2) -- (1.5,1.7) node[above]{image plane};
+  \node[below] at (1.5,-1.25){$f$};
+  \draw[dashed] (O) -- (W);
+  \fill (1.5,0.55) circle (1.6pt) node[above left]{$v$};
+  \draw[dotted] (6,0) -- (W); \node[right] at (6,1.1){$y_c$};
+  \node[below] at (3.7,0){$z_c$};
+  \fill (O) circle (2pt) node[below left]{pinhole};
+  \fill (W) circle (2pt) node[right]{target};
+\end{tikzpicture}
+\caption{Pinhole projection. Similar triangles give $v/f = y_c/z_c$, i.e.\
+$v = f\,y_c/z_c$: the image position scales with the transverse offset and
+inversely with depth.}
+\label{fig:pinhole}
+\end{figure}
+
+\subsection{What the sensor records}
+
+The target is rendered onto the $N\times N$ grid as:
+\begin{itemize}
+\item a \textbf{point source} of brightness $\propto 1/R^2$ (inverse-square law);
+\item blurred by a \textbf{Gaussian point-spread function}, $\exp(-\rho^2/2\sigma_{\text{psf}}^2)$,
+modelling diffraction --- the same PSF-on-a-grid as in optical-form-factor work;
+\item on a \textbf{background}: a smooth sky gradient plus warm clutter blobs.
+\end{itemize}
+Each pixel is then measured with noise (\S\ref{sec:seeker-noise}).
+
+\subsection{Sensor noise}
+\label{sec:seeker-noise}
+
+Two fundamental sources, plus clutter:
+\begin{itemize}
+\item \textbf{Shot noise (Poisson).} Light is quantised; a pixel expecting $S$
+photons detects a Poisson-distributed count with standard deviation $\sqrt S$.
+Bright pixels are noisier in absolute terms. This sets the fundamental SNR limit
+of any imaging sensor.
+\item \textbf{Read noise (Gaussian).} The readout electronics add a fixed-width
+Gaussian to every pixel, the detector's noise floor.
+\item \textbf{Clutter.} Warm background structure the target must be
+distinguished from.
+\end{itemize}
+
+\subsection{Detection: centroid and line of sight}
+
+The target is a blurred blob over several pixels. Its position is estimated by
+the \textbf{intensity-weighted centroid} (background subtracted),
+\begin{equation}
+c_x = \frac{\sum_i s_i\, x_i}{\sum_i s_i},\qquad
+c_y = \frac{\sum_i s_i\, y_i}{\sum_i s_i},
+\end{equation}
+computed in a window around the brightest pixel. Averaging over the blob gives
+\textbf{sub-pixel} accuracy. The pixel offset is then inverted back to a
+line-of-sight direction: since $(x_c\!:\!y_c\!:\!z_c) \propto (u\!:\!v\!:\!f)$,
+\begin{equation}
+\hat\ell_{\text{world}} = \frac{u\,\hat e_x + v\,\hat e_y + f\,\hat e_z}
+{\lVert u\,\hat e_x + v\,\hat e_y + f\,\hat e_z\rVert}.
+\end{equation}
+That LOS direction is the seeker's output to guidance.
+
+\subsection{Detection versus SNR: the cliff}
+
+As the target dims, centroid accuracy degrades, then \emph{fails}: below a
+threshold the target is no brighter than a clutter blob, the brightest pixel
+jumps to the clutter, and the seeker locks onto the wrong object. Measured LOS
+error versus target brightness (range $5$ km, one look):
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{semilogxaxis}[
+   xlabel={target brightness scale (arb.)}, ylabel={LOS error (mrad)},
+   width=11cm, height=6cm, grid=both, mark size=2.5pt]
+\addplot[thick, mark=*, color=violet]
+   coordinates {(1e8,5.96)(2e8,5.95)(5e8,5.88)(2e9,2.58)(1e10,1.13)};
+\end{semilogxaxis}
+\end{tikzpicture}
+\caption{Detection versus SNR, measured. Bright: noise-limited tracking
+($\sim\!1$ mrad). As brightness drops the error grows, then saturates as the
+seeker locks onto a clutter blob instead of the target (target track lost). The
+saturation \emph{value} is scenario-specific; the loss of track is the point.}
+\label{fig:detection}
+\end{figure}
+
+\subsection{Closing the loop: the gimballed seeker}
+
+Feeding the image-derived LOS to guidance closes the chain
+\begin{center}
+optics $\to$ image $\to$ centroid $\to$ LOS $\to$ filter $\to$ PN $\to$ intercept.
+\end{center}
+One design subtlety is essential: a camera \textbf{strapped to the airframe}
+(boresight along the velocity) loses the target, because a PN interceptor
+\emph{leads} its target --- the target sits off-axis and drifts out of the narrow
+field of view (a $248$ m miss in testing). A real seeker \textbf{gimbals}: it
+points at the \emph{tracked} target (using the filter estimate, so it stays
+honest), keeping it centred. With gimballing the same engagement gives a $6.7$ m
+miss.
+
+\paragraph{Range-adaptive accuracy.} A fixed position-noise model injects the
+same error throughout. The rendered seeker does not: its position error is
+(angular error)$\times$(range), and \emph{both} factors shrink as the interceptor
+closes --- brightness rises as $1/R^2$ so the angle sharpens, multiplied by an
+ever-smaller range. The seeker is therefore worst when far and superb at the
+endgame, exactly when accuracy matters. In testing the image-guided intercept
+($6.7$ m) beat the fixed $\sigma=20$ m model ($8.7$ m) for this reason.
+
+%======================================================================
 \section{Equation $\to$ code map}
 
 \begin{center}
@@ -884,6 +1092,9 @@ Autopilot lag & $\dot a_{\text{ach}}=(a_{\text{cmd}}-a_{\text{ach}})/\tau$ & \te
 Filter predict & $\hat p^-=\hat p+\Delta t\,\hat v+\tfrac12\Delta t^2\hat a$ & \texttt{pos\_pred = trk.pos + dt*trk.vel + ...;} \\
 Filter correct ($v$) & $\hat v=\hat v^-+(\beta/\Delta t)\,r$ & \texttt{trk.vel += (b/dt)*resid;} \\
 Filter correct ($a$) & $\hat a=\hat a^-+(2\gamma/\Delta t^2)\,r$ & \texttt{trk.acc += (2*g/(dt*dt))*resid;} \\
+Pinhole projection & $u=f\,x_c/z_c$ & \texttt{u = f * xc / zc;}\quad(camera.hpp) \\
+Focal length & $f=(N/2)/\tan(\text{FOV}/2)$ & \texttt{f = (N/2.0)/tan(fov/2.0);} \\
+Centroid & $c_x=\sum s_i x_i/\sum s_i$ & \texttt{cx = sX / sI;}\quad(seeker.hpp) \\
 \hline
 \end{tabular}
 \end{center}

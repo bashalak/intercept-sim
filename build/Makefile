@@ -129,6 +129,19 @@ sim/fast:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/build
 .PHONY : sim/fast
 
+#=============================================================================
+# Target rules for targets named seeker
+
+# Build rule for target.
+seeker: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 seeker
+.PHONY : seeker
+
+# fast build rule for target.
+seeker/fast:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/seeker.dir/build.make CMakeFiles/seeker.dir/build
+.PHONY : seeker/fast
+
 src/main.o: src/main.cpp.o
 .PHONY : src/main.o
 
@@ -153,6 +166,30 @@ src/main.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/sim.dir/build.make CMakeFiles/sim.dir/src/main.cpp.s
 .PHONY : src/main.cpp.s
 
+src/seeker_image.o: src/seeker_image.cpp.o
+.PHONY : src/seeker_image.o
+
+# target to build an object file
+src/seeker_image.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/seeker.dir/build.make CMakeFiles/seeker.dir/src/seeker_image.cpp.o
+.PHONY : src/seeker_image.cpp.o
+
+src/seeker_image.i: src/seeker_image.cpp.i
+.PHONY : src/seeker_image.i
+
+# target to preprocess a source file
+src/seeker_image.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/seeker.dir/build.make CMakeFiles/seeker.dir/src/seeker_image.cpp.i
+.PHONY : src/seeker_image.cpp.i
+
+src/seeker_image.s: src/seeker_image.cpp.s
+.PHONY : src/seeker_image.s
+
+# target to generate assembly for a file
+src/seeker_image.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/seeker.dir/build.make CMakeFiles/seeker.dir/src/seeker_image.cpp.s
+.PHONY : src/seeker_image.cpp.s
+
 # Help Target
 help:
 	@echo "The following are some of the valid targets for this Makefile:"
@@ -161,10 +198,14 @@ help:
 	@echo "... depend"
 	@echo "... edit_cache"
 	@echo "... rebuild_cache"
+	@echo "... seeker"
 	@echo "... sim"
 	@echo "... src/main.o"
 	@echo "... src/main.i"
 	@echo "... src/main.s"
+	@echo "... src/seeker_image.o"
+	@echo "... src/seeker_image.i"
+	@echo "... src/seeker_image.s"
 .PHONY : help
 
 

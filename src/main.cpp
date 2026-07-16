@@ -8,6 +8,7 @@
 #include "vec3.hpp"
 #include "engagement.hpp"
 #include "integrator.hpp"
+#include "seeker.hpp"
 
 // ---- Tunable parameters (set from the command line in main) ----
 double N       = 4.0;    // navigation constant
@@ -15,6 +16,8 @@ double a_max   = 150.0;  // interceptor acceleration limit, m/s^2
 double tau     = 0.3;    // autopilot time constant, s
 bool   use_apn = false;  // false = plain PN, true = Augmented PN
 double sigma   = 0.0;    // seeker measurement noise std-dev, metres
+bool   use_image = false; // true = measure target from a rendered seeker image (M6)
+double img_scale = 1.0e10;// target brightness for the seeker image (SNR knob)
 
 // ---- Random number generator for measurement noise ----
 // Fixed seed => reproducible runs (varying the seed per run comes in M5).
@@ -71,9 +74,24 @@ void trackerUpdate(const Vec3& meas, double dt) {
 // Runs once per guidance update. Takes a NOISY measurement of the target,
 // computes the PN/APN command, applies the g-limit, and returns it.
 Vec3 guidance(const Engagement& s, double dt) {
-    // Seeker measures the TARGET's position with additive Gaussian noise.
-    Vec3 noise{sigma * gauss(rng), sigma * gauss(rng), 0.0};
-    Vec3 tgt_meas = s.tgt_pos + noise;
+    // Measure the target: either a simple Gaussian-noise model, or a full
+    // rendered seeker image + centroid detection (M6 Step 4b).
+    Vec3 tgt_meas;
+    if (use_image) {
+        // Gimballed seeker: aim the camera at the TRACKED target (fall back to
+        // the heading until the tracker has started) so the target stays in the
+        // field of view — real seekers gimbal to follow, they aren't strapped
+        // to the airframe.
+        Vec3 boresight = trk.started ? (trk.pos - s.int_pos) : s.int_vel;
+        boresight = boresight / boresight.norm();
+        bool ok;
+        Vec3 los = measureLOS(s.int_pos, boresight, s.tgt_pos, img_scale, rng, ok);
+        double range = (s.tgt_pos - s.int_pos).norm();     // range assumed known
+        tgt_meas = s.int_pos + range * los;                // image-derived position
+    } else {
+        Vec3 noise{sigma * gauss(rng), sigma * gauss(rng), 0.0};
+        tgt_meas = s.tgt_pos + noise;
+    }
 
     Vec3 tgt_p, tgt_v;
     if (use_filter) {
@@ -173,10 +191,13 @@ int main(int argc, char** argv) {
     if (argc > 6) use_filter = (std::atoi(argv[6]) != 0);
     if (argc > 7) theta      = std::atof(argv[7]);
     int ntrials = 1;
-    if (argc > 8) ntrials = std::atoi(argv[8]);
+    if (argc > 8)  ntrials   = std::atoi(argv[8]);
+    if (argc > 9)  use_image = (std::atoi(argv[9]) != 0);
+    if (argc > 10) img_scale = std::atof(argv[10]);
 
     std::cout << (use_apn ? "APN " : "PN  ")
               << (use_filter ? "[filter] " : "[cheat]  ")
+              << (use_image ? "[IMAGE] " : "")
               << "N = " << N << "  a_max = " << a_max << " m/s^2  "
               << "tau = " << tau << " s  sigma = " << sigma << " m  ";
     if (use_filter) std::cout << "theta = " << theta << "  ";

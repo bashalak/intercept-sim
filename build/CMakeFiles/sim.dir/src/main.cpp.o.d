@@ -207,4 +207,6 @@ CMakeFiles/sim.dir/src/main.cpp.o: /home/baker/intercept-sim/src/main.cpp \
  /usr/include/c++/11/pstl/glue_numeric_defs.h \
  /home/baker/intercept-sim/src/vec3.hpp \
  /home/baker/intercept-sim/src/engagement.hpp \
- /home/baker/intercept-sim/src/integrator.hpp
+ /home/baker/intercept-sim/src/integrator.hpp \
+ /home/baker/intercept-sim/src/seeker.hpp \
+ /home/baker/intercept-sim/src/camera.hpp

@@ -5,5 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(sim src/main.cpp)
-
 target_compile_options(sim PRIVATE -Wall -Wextra -O2)
+
+add_executable(seeker src/seeker_image.cpp)
+target_compile_options(seeker PRIVATE -Wall -Wextra -O2)
