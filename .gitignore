@@ -1,0 +1,15 @@
+# build output
+build/
+
+# generated data
+*.csv
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.toc
+
+# generated images — but keep the portfolio seeker-frame strip
+*.png
+!frames.png

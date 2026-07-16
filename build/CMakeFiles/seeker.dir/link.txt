@@ -1,1 +1,0 @@
-/usr/bin/c++ CMakeFiles/seeker.dir/src/seeker_image.cpp.o -o seeker 
