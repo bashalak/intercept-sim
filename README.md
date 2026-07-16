@@ -1,5 +1,7 @@
 # intercept-sim
 
+![CI](https://github.com/bashalak/intercept-sim/actions/workflows/ci.yml/badge.svg)
+
 A C++ simulation of **missile interception** with a **synthetic infrared seeker
 image generator** — modelling the full chain from optics to intercept:
 
