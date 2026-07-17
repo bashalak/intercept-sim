@@ -38,11 +38,23 @@ estimating target acceleration well enough for APN is hard.
 
 ## Interactive demo
 
-A real-time desktop app (raylib) that runs the whole engagement live in one
-window — a **3D view** of the intercept, the **IR seeker image** rendered every
-frame, a **range-vs-time plot**, and **sliders** for target/interceptor speed,
-the navigation constant N, and target maneuver. Adjust, hit **Launch**, and
-watch how the intercept changes.
+An interactive **scenario editor and air-defense sandbox** (raylib). Place the
+radar, the interceptor site, and the ballistic threat's launch and aim points
+anywhere on 3D terrain, set speeds and altitudes, and fire — then watch the
+engagement play out live across four views: a **3D scene** (terrain,
+trajectories, radar-coverage shading), the **IR seeker image**, a **PPI radar
+scope** (both tracks), and a **threat range-to-target plot**.
+
+Behaviours modelled:
+- **Ballistic threat** — gravity + drag, unguided; choose a **lofted or
+  depressed** launch (the two angles that reach the same aim point).
+- **Detection-triggered defense** — the interceptor launches *only* when the
+  radar actually detects the threat, so a low attacker can slip through by
+  hiding in terrain until it's too late.
+- **Radar-midcourse → IR-terminal handover**, with a **terrain-aware**
+  interceptor that climbs over ridges.
+- **Line-of-sight masking** — hills block the seeker *and* the (elevated) radar;
+  everything (including ground impacts) is geometry-consistent.
 
 ![Interactive demo](assets/demo.png)
 
@@ -60,8 +72,13 @@ Then build and run (raygui is vendored in `demo/`):
 
 ```bash
 cmake -B build && cmake --build build
-./build/demo        # drag sliders, click LAUNCH; R = reset, F12 = screenshot, ESC = quit
+./build/demo
 ```
+
+Controls: **keys 1–4** select radar / site / threat / aim then **click the
+terrain** to place it; **SPACE** launches the threat; **T** toggles
+lofted/depressed trajectory; **right-drag** orbits, **wheel** zooms; **C**
+toggles the radar-coverage overlay; **F12** screenshots; **R** re-arms; **ESC** quits.
 
 CMake only builds the demo if raylib is found, so `sim`, `seeker`, and the tests
 still build (and CI still passes) without it.
