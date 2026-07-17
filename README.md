@@ -36,6 +36,40 @@ trade-off — too little smoothing is noisy, too much lags the maneuver.
 *Right:* under realistic seeker noise, plain PN beats augmented PN, because
 estimating target acceleration well enough for APN is hard.
 
+## Interactive demo
+
+A real-time desktop app (raylib) that runs the whole engagement live in one
+window — a **3D view** of the intercept, the **IR seeker image** rendered every
+frame, a **range-vs-time plot**, and **sliders** for target/interceptor speed,
+the navigation constant N, and target maneuver. Adjust, hit **Launch**, and
+watch how the intercept changes.
+
+![Interactive demo](assets/demo.png)
+
+The demo requires [raylib](https://www.raylib.com/) (5.0). On Ubuntu 22.04, build it from source:
+
+```bash
+sudo apt install -y build-essential git cmake libasound2-dev libx11-dev \
+  libxrandr-dev libxi-dev libgl1-mesa-dev libglu1-mesa-dev libxcursor-dev libxinerama-dev
+git clone https://github.com/raysan5/raylib.git && cd raylib && git checkout 5.0
+mkdir build && cd build && cmake -DBUILD_SHARED_LIBS=ON .. && make -j$(nproc)
+sudo make install && sudo ldconfig
+```
+
+Then build and run (raygui is vendored in `demo/`):
+
+```bash
+cmake -B build && cmake --build build
+./build/demo        # drag sliders, click LAUNCH; R = reset, F12 = screenshot, ESC = quit
+```
+
+CMake only builds the demo if raylib is found, so `sim`, `seeker`, and the tests
+still build (and CI still passes) without it.
+
+> **WSL note:** WSLg routes OpenGL through a D3D12 bridge that can crash on
+> buffer swap. The demo forces Mesa's software renderer
+> (`LIBGL_ALWAYS_SOFTWARE=1`) from within the program, so it runs out of the box.
+
 ## What it does
 
 - **3-DOF engagement simulation** — target and interceptor as point masses in 3D,
